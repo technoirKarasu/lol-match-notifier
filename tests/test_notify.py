@@ -1,0 +1,60 @@
+import json
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+from notifier.notify import DiscordNotifier, NtfyNotifier
+
+
+class Capture(BaseHTTPRequestHandler):
+    received = []
+
+    def do_POST(self):
+        length = int(self.headers["Content-Length"])
+        type(self).received.append((self.path, json.loads(self.rfile.read(length))))
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+class NotifyTest(unittest.TestCase):
+    def setUp(self):
+        Capture.received = []
+        self.server = HTTPServer(("127.0.0.1", 0), Capture)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_ntfy_posts_json_with_japanese_title(self):
+        NtfyNotifier("my-topic", server=self.url).send("マッチが見つかりました", "戻って", urgent=True)
+        path, body = Capture.received[0]
+        self.assertEqual(path, "/")
+        self.assertEqual(body["topic"], "my-topic")
+        self.assertEqual(body["title"], "マッチが見つかりました")
+        self.assertEqual(body["priority"], 5)
+
+    def test_ntfy_normal_priority(self):
+        payload = NtfyNotifier("t").build_payload("a", "b", urgent=False)
+        self.assertEqual(payload["priority"], 3)
+
+    def test_discord_posts_content(self):
+        DiscordNotifier(self.url + "/webhook").send("タイトル", "本文")
+        path, body = Capture.received[0]
+        self.assertEqual(path, "/webhook")
+        self.assertIn("タイトル", body["content"])
+        self.assertIn("本文", body["content"])
+
+    def test_empty_settings_rejected(self):
+        with self.assertRaises(ValueError):
+            NtfyNotifier("")
+        with self.assertRaises(ValueError):
+            DiscordNotifier("")
+
+
+if __name__ == "__main__":
+    unittest.main()

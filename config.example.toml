@@ -1,0 +1,22 @@
+# config.toml にコピーして使う（config.toml は人に見せない）
+
+# 通知の方法: "ntfy" か "discord"
+method = "ntfy"
+
+# ntfy のトピック名。登録不要の「合言葉」なので、推測されにくい名前にする。
+# 英数字・_・- で64文字まで。例: lol-k7qm-3xfa-p9tc
+ntfy_topic = "ここを自分だけのトピック名に変える"
+ntfy_server = "https://ntfy.sh"
+
+# Discord を使う場合: チャンネル設定 > 連携サービス > ウェブフック で作ったURL
+discord_webhook_url = ""
+
+# クライアントの状態を見る間隔（秒）
+poll_interval = 1.0
+
+# チャンピオン選択が始まったときも通知するか
+notify_champ_select = false
+
+# LoL を C:\Riot Games 以外に入れている場合だけ、lockfile の場所を書く
+# 例: lockfile_path = 'E:\Games\Riot Games\League of Legends\lockfile'
+lockfile_path = ""

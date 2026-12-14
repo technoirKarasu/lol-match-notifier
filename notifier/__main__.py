@@ -1,0 +1,64 @@
+"""使い方: python -m notifier [--config config.toml] [--test-notify]"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+import tomllib
+from pathlib import Path
+
+from .notify import DiscordNotifier, NtfyNotifier
+from .watcher import Settings, run
+
+
+def load_config(path: Path) -> dict:
+    if not path.exists():
+        sys.exit(f"設定ファイルがありません: {path}\nconfig.example.toml をコピーして config.toml を作ってください。")
+    with path.open("rb") as f:
+        return tomllib.load(f)
+
+
+def build_notifier(cfg: dict):
+    method = cfg.get("method", "ntfy")
+    if method == "ntfy":
+        return NtfyNotifier(cfg.get("ntfy_topic", ""), cfg.get("ntfy_server", "https://ntfy.sh"))
+    if method == "discord":
+        return DiscordNotifier(cfg.get("discord_webhook_url", ""))
+    sys.exit(f"method は ntfy か discord を指定してください（今: {method}）")
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="lol-match-notifier")
+    p.add_argument("--config", default="config.toml")
+    p.add_argument("--test-notify", action="store_true", help="テスト通知を1件送って終了")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    cfg = load_config(Path(args.config))
+    notifier = build_notifier(cfg)
+
+    if args.test_notify:
+        notifier.send("テスト通知", "LoL Match Notifier の設定ができています", urgent=True)
+        print("テスト通知を送りました。スマホに届いたか確認してください。")
+        return
+
+    settings = Settings(
+        poll_interval=float(cfg.get("poll_interval", 1.0)),
+        notify_champ_select=bool(cfg.get("notify_champ_select", False)),
+        lockfile_path=cfg.get("lockfile_path") or None,
+    )
+    print("監視を始めます（止めるときは Ctrl+C）")
+    try:
+        run(notifier, settings)
+    except KeyboardInterrupt:
+        print("終了しました")
+
+
+if __name__ == "__main__":
+    main()
