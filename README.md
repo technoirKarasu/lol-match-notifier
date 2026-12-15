@@ -61,7 +61,7 @@ tests/        単体テスト（LCU と通知先はローカルの偽サーバ�
 
 このフォルダで `config.example.toml` をコピーして `config.toml` にし、
 ntfy ならトピック名、Discord なら `method = "discord"` と Webhook URL を書きます。
-LoL を `C:\Riot Games` 以外に入れている場合は `lockfile_path` も書きます。
+LoL を `C:\Riot Games` 以外に入れている場合は `lockfile_path` も書きます。Windowsのパスは `'E:\Games\...'` のように**シングルクォート**で囲んでください（ダブルクォートだと `\` がエラーになります）。
 
 `config.toml` には合言葉やURLが入るので、人に見せたり GitHub に上げたりしないでください（`.gitignore` 済み）。
 

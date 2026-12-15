@@ -15,8 +15,15 @@ from .watcher import Settings, run
 def load_config(path: Path) -> dict:
     if not path.exists():
         sys.exit(f"設定ファイルがありません: {path}\nconfig.example.toml をコピーして config.toml を作ってください。")
-    with path.open("rb") as f:
-        return tomllib.load(f)
+    try:
+        with path.open("rb") as f:
+            return tomllib.load(f)
+    except tomllib.TOMLDecodeError as e:
+        sys.exit(
+            f"{path} の書き方に誤りがあります: {e}\n"
+            "Windowsのパス（\\ を含む文字列）は、ダブルクォートではなくシングルクォートで囲んでください。\n"
+            "例: lockfile_path = 'C:\\Riot Games\\League of Legends\\lockfile'"
+        )
 
 
 def build_notifier(cfg: dict):

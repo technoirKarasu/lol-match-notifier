@@ -18,5 +18,6 @@ poll_interval = 1.0
 notify_champ_select = false
 
 # LoL を C:\Riot Games 以外に入れている場合だけ、lockfile の場所を書く
+# Windowsのパスは必ずシングルクォート ' で囲む（" だとエラーになる）
 # 例: lockfile_path = 'E:\Games\Riot Games\League of Legends\lockfile'
 lockfile_path = ""
