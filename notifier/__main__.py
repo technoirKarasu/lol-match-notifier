@@ -41,6 +41,7 @@ def build_notifier(cfg: dict):
             cfg.get("ntfy_topic", ""),
             cfg.get("ntfy_server", "https://ntfy.sh"),
             reply_topic=reply_topic(cfg),
+            tap_to_accept=bool(cfg.get("tap_to_accept", True)),
         )
     if method == "discord":
         return DiscordNotifier(cfg.get("discord_webhook_url", ""))

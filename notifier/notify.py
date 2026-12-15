@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import urllib.parse
 import urllib.request
 from typing import Protocol
 
@@ -29,6 +30,8 @@ class NtfyNotifier:
     トピック名は登録不要の「合言葉」なので、推測されにくい名前にすること。
     reply_topic を渡すと、マッチ成立の通知に「承諾」ボタンが付く。ボタンを押すと
     スマホから reply_topic に「accept <token>」が投稿され、PC側がそれを受け取って承諾する。
+    tap_to_accept が True なら、通知そのものをタップしても同じ投稿が行われる
+    （ntfy の click で「GET /<reply_topic>/publish?message=accept <token>」をブラウザで開く）。
     """
 
     def __init__(
@@ -37,6 +40,7 @@ class NtfyNotifier:
         server: str = "https://ntfy.sh",
         timeout: float = 5.0,
         reply_topic: str | None = None,
+        tap_to_accept: bool = True,
     ):
         if not topic:
             raise ValueError("ntfy_topic が空です")
@@ -44,6 +48,12 @@ class NtfyNotifier:
         self.server = server.rstrip("/")
         self.timeout = timeout
         self.reply_topic = reply_topic
+        self.tap_to_accept = tap_to_accept
+
+    def accept_click_url(self, accept_token: str) -> str:
+        """通知をタップしたときに開くURL。開くだけで reply_topic に承諾が投稿される。"""
+        message = urllib.parse.quote(f"accept {accept_token}")
+        return f"{self.server}/{self.reply_topic}/publish?message={message}"
 
     def build_payload(self, title: str, message: str, urgent: bool, accept_token: str | None = None) -> dict:
         payload = {
@@ -65,6 +75,8 @@ class NtfyNotifier:
                     "clear": True,
                 }
             ]
+            if self.tap_to_accept:
+                payload["click"] = self.accept_click_url(accept_token)
         return payload
 
     def send(self, title: str, message: str, urgent: bool = False, accept_token: str | None = None) -> None:

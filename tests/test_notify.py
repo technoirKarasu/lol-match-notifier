@@ -3,7 +3,10 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+import urllib.parse
+
 from notifier.notify import DiscordNotifier, NtfyNotifier
+from notifier.remote import parse_accept
 
 
 class Capture(BaseHTTPRequestHandler):
@@ -56,9 +59,29 @@ class NotifyTest(unittest.TestCase):
         self.assertEqual(action["body"], "accept tok")
         self.assertTrue(action["clear"])
 
+    def test_ntfy_tap_to_accept_click_url(self):
+        n = NtfyNotifier("t", server="https://ntfy.sh/", reply_topic="t-reply")
+        payload = n.build_payload("a", "b", urgent=True, accept_token="Ab_9-x")
+        url = urllib.parse.urlsplit(payload["click"])
+        self.assertEqual((url.scheme, url.netloc, url.path), ("https", "ntfy.sh", "/t-reply/publish"))
+        (message,) = urllib.parse.parse_qs(url.query)["message"]
+        # 通知をタップして投稿される本文は、承諾ボタンと同じ形で読める
+        self.assertEqual(parse_accept(message), "Ab_9-x")
+
+    def test_ntfy_tap_to_accept_can_be_off(self):
+        n = NtfyNotifier("t", reply_topic="t-reply", tap_to_accept=False)
+        payload = n.build_payload("a", "b", urgent=True, accept_token="tok")
+        self.assertNotIn("click", payload)
+        self.assertIn("actions", payload)
+
+    def test_ntfy_no_click_without_token(self):
+        n = NtfyNotifier("t", reply_topic="t-reply")
+        self.assertNotIn("click", n.build_payload("承諾しました", "b", urgent=True))
+
     def test_ntfy_no_button_without_reply_topic(self):
         payload = NtfyNotifier("t").build_payload("a", "b", urgent=True, accept_token="tok")
         self.assertNotIn("actions", payload)
+        self.assertNotIn("click", payload)
 
     def test_discord_posts_content(self):
         DiscordNotifier(self.url + "/webhook").send("タイトル", "本文")

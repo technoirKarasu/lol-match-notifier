@@ -16,6 +16,8 @@ discord_webhook_url = ""
 phone_accept = true
 # 返信用のトピック名。空なら「ntfy_topic」+「-reply」を使う（スマホで購読する必要はない）
 ntfy_reply_topic = ""
+# 通知そのもの（ボタン以外の部分）をタップしても承諾する。タップするとブラウザが一瞬開く
+tap_to_accept = true
 
 # クライアントの状態を見る間隔（秒）。PC内の通信なので短くしても負荷は小さい
 poll_interval = 0.25
