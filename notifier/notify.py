@@ -51,7 +51,8 @@ class NtfyNotifier:
             "title": title,
             "message": message,
             "priority": 5 if urgent else 3,
-            "tags": ["video_game"],
+            # 緊急の通知はタイトルの頭に🚨が付いて目立つ（ntfy の tags は絵文字になる）
+            "tags": ["rotating_light"] if urgent else ["video_game"],
         }
         if accept_token and self.reply_topic:
             payload["actions"] = [

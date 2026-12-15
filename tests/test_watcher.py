@@ -1,3 +1,4 @@
+import time
 import unittest
 
 from notifier.lcu import ClientNotRunning
@@ -57,6 +58,24 @@ class PhaseTrackerTest(unittest.TestCase):
         self.assertNotEqual(first.accept_token, second.accept_token)
         self.assertFalse(t.accepts(first.accept_token))
         self.assertTrue(t.accepts(second.accept_token))
+
+
+class ReminderTest(unittest.TestCase):
+    def test_due_once_after_delay(self):
+        t = PhaseTracker()
+        t.update("ReadyCheck")
+        start = t.ready_since
+        self.assertFalse(t.reminder_due(5, now=start + 4.9))
+        self.assertTrue(t.reminder_due(5, now=start + 5.0))
+        t.reminded = True
+        self.assertFalse(t.reminder_due(5, now=start + 6))
+
+    def test_disabled_and_reset(self):
+        t = PhaseTracker()
+        t.update("ReadyCheck")
+        self.assertFalse(t.reminder_due(0, now=t.ready_since + 100))
+        t.update("Matchmaking")
+        self.assertFalse(t.reminder_due(5, now=10**9))
 
 
 class FakeClient:
@@ -155,6 +174,22 @@ class RunLoopTest(unittest.TestCase):
         run(n, Settings(), connect=lambda: client, max_loops=2,
             wait_for_tokens=lambda _: [t for t in n.tokens[:1] if t], send=sync_send)
         self.assertTrue(urgent.get("承諾しました"))
+
+    def test_reminder_sent_when_not_answered(self):
+        client = FakeClient(["ReadyCheck", "ReadyCheck", "ReadyCheck"])
+        n = RecordingNotifier()
+        run(n, Settings(remind_after=0.001), connect=lambda: client, max_loops=3,
+            wait_for_tokens=lambda _: (time.sleep(0.01), [])[1], send=sync_send)
+        self.assertEqual(n.sent, ["マッチが見つかりました", "まだ承諾していません"])
+        self.assertTrue(n.tokens[1])  # 再通知にも承諾ボタンが付く
+
+    def test_no_reminder_after_accept(self):
+        client = FakeClient(["ReadyCheck", "ReadyCheck", "ReadyCheck"],
+                            ready_check={"state": "InProgress", "playerResponse": "Accepted"})
+        n = RecordingNotifier()
+        run(n, Settings(remind_after=0.001), connect=lambda: client, max_loops=3,
+            wait_for_tokens=lambda _: (time.sleep(0.01), [])[1], send=sync_send)
+        self.assertEqual(n.sent, ["マッチが見つかりました"])
 
     def test_stale_token_is_ignored(self):
         client = FakeClient(["ReadyCheck", "Matchmaking", "ReadyCheck", "ReadyCheck"])

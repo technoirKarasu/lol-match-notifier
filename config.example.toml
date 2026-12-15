@@ -20,6 +20,9 @@ ntfy_reply_topic = ""
 # クライアントの状態を見る間隔（秒）。PC内の通信なので短くしても負荷は小さい
 poll_interval = 0.25
 
+# 承諾しないまま何秒たったら、もう一度鳴らすか（受付は12秒。0 にすると鳴らさない）
+remind_after = 5
+
 # チャンピオン選択が始まったときも通知するか
 notify_champ_select = false
 

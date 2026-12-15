@@ -70,6 +70,7 @@ def main(argv: list[str] | None = None) -> None:
     settings = Settings(
         poll_interval=float(cfg.get("poll_interval", 0.25)),
         notify_champ_select=bool(cfg.get("notify_champ_select", False)),
+        remind_after=float(cfg.get("remind_after", 5.0)),
         lockfile_path=cfg.get("lockfile_path") or None,
     )
     wait_for_tokens = None

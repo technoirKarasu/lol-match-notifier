@@ -21,6 +21,7 @@ class Settings:
     reconnect_interval: float = 5.0
     notify_champ_select: bool = False
     lockfile_path: str | None = None
+    remind_after: float = 5.0  # 承諾待ちが続いたら、この秒数後にもう一度鳴らす（0で無効）
 
 
 @dataclass
@@ -45,6 +46,8 @@ class PhaseTracker:
     notify_champ_select: bool = False
     last: str | None = None
     token: str | None = None
+    ready_since: float | None = None
+    reminded: bool = False
 
     def update(self, phase: str) -> list[Event]:
         prev, self.last = self.last, phase
@@ -52,9 +55,12 @@ class PhaseTracker:
             return []
         if phase != "ReadyCheck":
             self.token = None
+            self.ready_since = None
         events = []
         if phase == "ReadyCheck":
             self.token = secrets.token_urlsafe(8)
+            self.ready_since = time.monotonic()
+            self.reminded = False
             events.append(Event("マッチが見つかりました", "12秒以内に承諾してください", True, self.token))
         elif phase == "ChampSelect" and self.notify_champ_select:
             events.append(Event("チャンピオン選択が始まりました", "バンピックに参加してください"))
@@ -62,6 +68,13 @@ class PhaseTracker:
             # 承諾が間に合わずキューが止まった。戻ったら再度キューに入る必要がある。
             events.append(Event("マッチを逃しました", "キューが止まっています。戻ったら再度キューに入ってください"))
         return events
+
+    def reminder_due(self, remind_after: float, now: float | None = None) -> bool:
+        """承諾待ちのまま remind_after 秒たったか（1回だけ True）。"""
+        if remind_after <= 0 or self.reminded or self.token is None or self.ready_since is None:
+            return False
+        now = time.monotonic() if now is None else now
+        return now - self.ready_since >= remind_after
 
     def accepts(self, token: str) -> bool:
         """スマホから届いた token が、今の承諾待ちのものか。"""
@@ -136,6 +149,12 @@ def run(
                     log.info("スマホからの操作でマッチを承諾しました（受信から %.2f 秒）",
                              time.monotonic() - received_at)
             pending = []
+
+            if tracker.reminder_due(settings.remind_after):
+                tracker.reminded = True
+                if client.ready_check().get("playerResponse") == "None":
+                    log.info("通知: まだ承諾していません（再通知）")
+                    send(notifier, Event("まだ承諾していません", "あと数秒で締め切られます", True, tracker.token))
         except ClientNotRunning as e:
             if client is not None or not waiting_logged:
                 log.info("クライアント待ち: %s", e)

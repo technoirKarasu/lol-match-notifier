@@ -41,6 +41,11 @@ class NotifyTest(unittest.TestCase):
     def test_ntfy_normal_priority(self):
         payload = NtfyNotifier("t").build_payload("a", "b", urgent=False)
         self.assertEqual(payload["priority"], 3)
+        self.assertEqual(payload["tags"], ["video_game"])
+
+    def test_ntfy_urgent_tag(self):
+        payload = NtfyNotifier("t").build_payload("a", "b", urgent=True)
+        self.assertEqual(payload["tags"], ["rotating_light"])
 
     def test_ntfy_accept_button(self):
         n = NtfyNotifier("t", server="https://ntfy.sh", reply_topic="t-reply")
