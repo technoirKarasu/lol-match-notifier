@@ -1,8 +1,10 @@
-"""クライアントの状態の変化を見て、通知するかを決める。"""
+"""クライアントの状態の変化を見て、通知するか・承諾するかを決める。"""
 
 from __future__ import annotations
 
 import logging
+import secrets
+import threading
 import time
 from dataclasses import dataclass
 from typing import Callable
@@ -15,10 +17,18 @@ log = logging.getLogger(__name__)
 
 @dataclass
 class Settings:
-    poll_interval: float = 1.0
+    poll_interval: float = 0.25
     reconnect_interval: float = 5.0
     notify_champ_select: bool = False
     lockfile_path: str | None = None
+
+
+@dataclass
+class Event:
+    title: str
+    message: str
+    urgent: bool = False
+    accept_token: str | None = None
 
 
 @dataclass
@@ -27,25 +37,47 @@ class PhaseTracker:
 
     同じ ReadyCheck が続いても通知は1回だけ。キューに戻って次の
     ReadyCheck が来たら、また1回通知する。
+
+    ReadyCheck のたびに使い捨ての token を作る。スマホの「承諾」ボタンは
+    この token を送り返すので、前のマッチの通知を押しても今のマッチは承諾されない。
     """
 
     notify_champ_select: bool = False
     last: str | None = None
+    token: str | None = None
 
-    def update(self, phase: str) -> list[tuple[str, str, bool]]:
-        """(タイトル, 本文, 緊急か) のリストを返す。"""
+    def update(self, phase: str) -> list[Event]:
         prev, self.last = self.last, phase
         if phase == prev:
             return []
+        if phase != "ReadyCheck":
+            self.token = None
         events = []
         if phase == "ReadyCheck":
-            events.append(("マッチが見つかりました", "12秒以内にLoLに戻って承諾してください", True))
+            self.token = secrets.token_urlsafe(8)
+            events.append(Event("マッチが見つかりました", "12秒以内に承諾してください", True, self.token))
         elif phase == "ChampSelect" and self.notify_champ_select:
-            events.append(("チャンピオン選択が始まりました", "バンピックに参加してください", False))
+            events.append(Event("チャンピオン選択が始まりました", "バンピックに参加してください"))
         elif prev == "ReadyCheck" and phase in ("Lobby", "None"):
             # 承諾が間に合わずキューが止まった。戻ったら再度キューに入る必要がある。
-            events.append(("マッチを逃しました", "キューが止まっています。戻ったら再度キューに入ってください", False))
+            events.append(Event("マッチを逃しました", "キューが止まっています。戻ったら再度キューに入ってください"))
         return events
+
+    def accepts(self, token: str) -> bool:
+        """スマホから届いた token が、今の承諾待ちのものか。"""
+        return self.last == "ReadyCheck" and self.token is not None and secrets.compare_digest(token, self.token)
+
+
+def _send_in_background(notifier: Notifier, event: Event) -> None:
+    """通知の送信（ネットワーク往復）で監視ループを止めないよう、別スレッドで送る。"""
+
+    def work():
+        try:
+            notifier.send(event.title, event.message, event.urgent, event.accept_token)
+        except Exception as e:
+            log.warning("通知に失敗しました: %s", e)
+
+    threading.Thread(target=work, daemon=True).start()
 
 
 def run(
@@ -54,8 +86,13 @@ def run(
     sleep: Callable[[float], None] = time.sleep,
     connect: Callable[[], LcuClient] | None = None,
     max_loops: int | None = None,
+    accept_tokens: Callable[[], list[str]] | None = None,
+    send: Callable[[Notifier, Event], None] = _send_in_background,
 ) -> None:
-    """メインループ。クライアントの再起動にも追従する。"""
+    """メインループ。クライアントの再起動にも追従する。
+
+    accept_tokens: スマホから届いた承諾 token を取り出す関数（無ければスマホ承諾は無効）。
+    """
 
     def default_connect() -> LcuClient:
         path = find_lockfile(settings.lockfile_path)
@@ -77,19 +114,29 @@ def run(
                 log.info("LoLクライアントに接続しました")
                 waiting_logged = False
             phase = client.gameflow_phase()
+
+            for event in tracker.update(phase):
+                log.info("通知: %s", event.title)
+                send(notifier, event)
+
+            for token in accept_tokens() if accept_tokens else []:
+                if not tracker.accepts(token):
+                    log.info("スマホから承諾が届きましたが、対象のマッチではないので無視しました")
+                    continue
+                state = client.ready_check()
+                if state.get("state") == "InProgress" and state.get("playerResponse") == "None":
+                    client.accept_ready_check()
+                    log.info("スマホからの操作でマッチを承諾しました")
+                    tracker.token = None  # 同じボタンの二度押しを無視する
+                    send(notifier, Event("承諾しました", "PCに戻ってバンピックに参加してください"))
         except ClientNotRunning as e:
             if client is not None or not waiting_logged:
                 log.info("クライアント待ち: %s", e)
                 waiting_logged = True
             client = None
             tracker.last = None
+            tracker.token = None
             sleep(settings.reconnect_interval)
             continue
 
-        for title, message, urgent in tracker.update(phase):
-            log.info("通知: %s", title)
-            try:
-                notifier.send(title, message, urgent)
-            except Exception as e:  # 通知の失敗でループを止めない
-                log.warning("通知に失敗しました: %s", e)
         sleep(settings.poll_interval)

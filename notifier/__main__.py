@@ -9,6 +9,7 @@ import tomllib
 from pathlib import Path
 
 from .notify import DiscordNotifier, NtfyNotifier
+from .remote import ReplyListener
 from .watcher import Settings, run
 
 
@@ -26,10 +27,21 @@ def load_config(path: Path) -> dict:
         )
 
 
+def reply_topic(cfg: dict) -> str | None:
+    """スマホ承諾が有効なら返信用トピック名を返す（ntfy のときだけ）。"""
+    if cfg.get("method", "ntfy") != "ntfy" or not cfg.get("phone_accept", False):
+        return None
+    return cfg.get("ntfy_reply_topic") or f"{cfg.get('ntfy_topic', '')}-reply"
+
+
 def build_notifier(cfg: dict):
     method = cfg.get("method", "ntfy")
     if method == "ntfy":
-        return NtfyNotifier(cfg.get("ntfy_topic", ""), cfg.get("ntfy_server", "https://ntfy.sh"))
+        return NtfyNotifier(
+            cfg.get("ntfy_topic", ""),
+            cfg.get("ntfy_server", "https://ntfy.sh"),
+            reply_topic=reply_topic(cfg),
+        )
     if method == "discord":
         return DiscordNotifier(cfg.get("discord_webhook_url", ""))
     sys.exit(f"method は ntfy か discord を指定してください（今: {method}）")
@@ -56,13 +68,19 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     settings = Settings(
-        poll_interval=float(cfg.get("poll_interval", 1.0)),
+        poll_interval=float(cfg.get("poll_interval", 0.25)),
         notify_champ_select=bool(cfg.get("notify_champ_select", False)),
         lockfile_path=cfg.get("lockfile_path") or None,
     )
+    accept_tokens = None
+    topic = reply_topic(cfg)
+    if topic:
+        listener = ReplyListener(cfg.get("ntfy_server", "https://ntfy.sh"), topic).start()
+        accept_tokens = listener.drain
+        print("スマホからの承諾: 有効")
     print("監視を始めます（止めるときは Ctrl+C）")
     try:
-        run(notifier, settings)
+        run(notifier, settings, accept_tokens=accept_tokens)
     except KeyboardInterrupt:
         print("終了しました")
 

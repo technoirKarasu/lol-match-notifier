@@ -4,7 +4,8 @@ LoLクライアントは起動中、インストール先に `lockfile` を置�
 `LeagueClient:<pid>:<port>:<password>:<protocol>` の1行で、
 `https://127.0.0.1:<port>` に Basic 認証 (riot / <password>) で接続できる。
 
-このツールは状態を「読む」だけで、マッチの承諾などの操作は一切しない。
+このツールが行う操作は、スマホで「承諾」を押したときのマッチ承諾だけ。
+自動で承諾することはない。
 """
 
 from __future__ import annotations
@@ -82,8 +83,16 @@ class LcuClient:
         self._ctx = _local_ssl_context()
 
     def get(self, path: str):
+        return self._request("GET", path)
+
+    def post(self, path: str):
+        return self._request("POST", path)
+
+    def _request(self, method: str, path: str):
         req = urllib.request.Request(
             self.info.base_url + path,
+            method=method,
+            data=b"" if method == "POST" else None,
             headers={"Authorization": self.info.auth_header, "Accept": "application/json"},
         )
         try:
@@ -97,3 +106,11 @@ class LcuClient:
         """None / Lobby / Matchmaking / ReadyCheck / ChampSelect / InProgress などを返す。"""
         phase = self.get("/lol-gameflow/v1/gameflow-phase")
         return phase if isinstance(phase, str) else "None"
+
+    def ready_check(self) -> dict:
+        """承諾待ちの状態。state が InProgress、playerResponse が None なら未回答。"""
+        data = self.get("/lol-matchmaking/v1/ready-check")
+        return data if isinstance(data, dict) else {}
+
+    def accept_ready_check(self) -> None:
+        self.post("/lol-matchmaking/v1/ready-check/accept")

@@ -8,7 +8,7 @@ from typing import Protocol
 
 
 class Notifier(Protocol):
-    def send(self, title: str, message: str, urgent: bool = False) -> None: ...
+    def send(self, title: str, message: str, urgent: bool = False, accept_token: str | None = None) -> None: ...
 
 
 def _post_json(url: str, payload: dict, timeout: float) -> None:
@@ -27,30 +27,54 @@ class NtfyNotifier:
     """ntfy.sh に JSON で投稿する。JSONなら日本語のタイトルも文字化けしない。
 
     トピック名は登録不要の「合言葉」なので、推測されにくい名前にすること。
+    reply_topic を渡すと、マッチ成立の通知に「承諾」ボタンが付く。ボタンを押すと
+    スマホから reply_topic に「accept <token>」が投稿され、PC側がそれを受け取って承諾する。
     """
 
-    def __init__(self, topic: str, server: str = "https://ntfy.sh", timeout: float = 5.0):
+    def __init__(
+        self,
+        topic: str,
+        server: str = "https://ntfy.sh",
+        timeout: float = 5.0,
+        reply_topic: str | None = None,
+    ):
         if not topic:
             raise ValueError("ntfy_topic が空です")
         self.topic = topic
         self.server = server.rstrip("/")
         self.timeout = timeout
+        self.reply_topic = reply_topic
 
-    def build_payload(self, title: str, message: str, urgent: bool) -> dict:
-        return {
+    def build_payload(self, title: str, message: str, urgent: bool, accept_token: str | None = None) -> dict:
+        payload = {
             "topic": self.topic,
             "title": title,
             "message": message,
             "priority": 5 if urgent else 3,
             "tags": ["video_game"],
         }
+        if accept_token and self.reply_topic:
+            payload["actions"] = [
+                {
+                    "action": "http",
+                    "label": "承諾",
+                    "url": f"{self.server}/{self.reply_topic}",
+                    "method": "POST",
+                    "body": f"accept {accept_token}",
+                    "clear": True,
+                }
+            ]
+        return payload
 
-    def send(self, title: str, message: str, urgent: bool = False) -> None:
-        _post_json(self.server + "/", self.build_payload(title, message, urgent), self.timeout)
+    def send(self, title: str, message: str, urgent: bool = False, accept_token: str | None = None) -> None:
+        _post_json(self.server + "/", self.build_payload(title, message, urgent, accept_token), self.timeout)
 
 
 class DiscordNotifier:
-    """Discord の Webhook に投稿する。スマホのDiscordアプリで通知を受け取れる。"""
+    """Discord の Webhook に投稿する。スマホのDiscordアプリで通知を受け取れる。
+
+    Webhook はボタンの押下を受け取れないので、スマホからの承諾には対応しない。
+    """
 
     def __init__(self, webhook_url: str, timeout: float = 5.0):
         if not webhook_url:
@@ -61,5 +85,5 @@ class DiscordNotifier:
     def build_payload(self, title: str, message: str, urgent: bool) -> dict:
         return {"content": f"**{title}**\n{message}", "username": "LoL Match Notifier"}
 
-    def send(self, title: str, message: str, urgent: bool = False) -> None:
+    def send(self, title: str, message: str, urgent: bool = False, accept_token: str | None = None) -> None:
         _post_json(self.webhook_url, self.build_payload(title, message, urgent), self.timeout)

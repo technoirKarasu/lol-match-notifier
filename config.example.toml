@@ -11,8 +11,14 @@ ntfy_server = "https://ntfy.sh"
 # Discord を使う場合: チャンネル設定 > 連携サービス > ウェブフック で作ったURL
 discord_webhook_url = ""
 
-# クライアントの状態を見る間隔（秒）
-poll_interval = 1.0
+# スマホの通知に「承諾」ボタンを付ける（ntfy のみ。Android の ntfy アプリで使える）
+# ボタンを押すと、PCがそのマッチを承諾する。自動では承諾しない。
+phone_accept = true
+# 返信用のトピック名。空なら「ntfy_topic」+「-reply」を使う（スマホで購読する必要はない）
+ntfy_reply_topic = ""
+
+# クライアントの状態を見る間隔（秒）。PC内の通信なので短くしても負荷は小さい
+poll_interval = 0.25
 
 # チャンピオン選択が始まったときも通知するか
 notify_champ_select = false

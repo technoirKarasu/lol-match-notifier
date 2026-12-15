@@ -42,6 +42,19 @@ class NotifyTest(unittest.TestCase):
         payload = NtfyNotifier("t").build_payload("a", "b", urgent=False)
         self.assertEqual(payload["priority"], 3)
 
+    def test_ntfy_accept_button(self):
+        n = NtfyNotifier("t", server="https://ntfy.sh", reply_topic="t-reply")
+        payload = n.build_payload("a", "b", urgent=True, accept_token="tok")
+        (action,) = payload["actions"]
+        self.assertEqual(action["action"], "http")
+        self.assertEqual(action["url"], "https://ntfy.sh/t-reply")
+        self.assertEqual(action["body"], "accept tok")
+        self.assertTrue(action["clear"])
+
+    def test_ntfy_no_button_without_reply_topic(self):
+        payload = NtfyNotifier("t").build_payload("a", "b", urgent=True, accept_token="tok")
+        self.assertNotIn("actions", payload)
+
     def test_discord_posts_content(self):
         DiscordNotifier(self.url + "/webhook").send("タイトル", "本文")
         path, body = Capture.received[0]

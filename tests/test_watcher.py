@@ -1,14 +1,21 @@
 import unittest
 
 from notifier.lcu import ClientNotRunning
-from notifier.watcher import PhaseTracker, Settings, run
+from notifier.watcher import Event, PhaseTracker, Settings, run
+
+
+def sync_send(notifier, event):
+    try:
+        notifier.send(event.title, event.message, event.urgent, event.accept_token)
+    except Exception:
+        pass
 
 
 class PhaseTrackerTest(unittest.TestCase):
     def titles(self, tracker, phases):
         out = []
         for p in phases:
-            out += [t for t, _, _ in tracker.update(p)]
+            out += [e.title for e in tracker.update(p)]
         return out
 
     def test_notifies_once_per_ready_check(self):
@@ -21,9 +28,10 @@ class PhaseTrackerTest(unittest.TestCase):
         phases = ["Matchmaking", "ReadyCheck", "Matchmaking", "ReadyCheck"]
         self.assertEqual(self.titles(t, phases), ["マッチが見つかりました"] * 2)
 
-    def test_ready_check_is_urgent(self):
-        (_, _, urgent), = PhaseTracker().update("ReadyCheck")
-        self.assertTrue(urgent)
+    def test_ready_check_is_urgent_and_has_token(self):
+        (e,) = PhaseTracker().update("ReadyCheck")
+        self.assertTrue(e.urgent)
+        self.assertTrue(e.accept_token)
 
     def test_missed_match(self):
         t = PhaseTracker()
@@ -39,10 +47,24 @@ class PhaseTrackerTest(unittest.TestCase):
             ["マッチが見つかりました", "チャンピオン選択が始まりました"],
         )
 
+    def test_token_only_valid_for_current_ready_check(self):
+        t = PhaseTracker()
+        (first,) = t.update("ReadyCheck")
+        self.assertTrue(t.accepts(first.accept_token))
+        t.update("Matchmaking")
+        self.assertFalse(t.accepts(first.accept_token))
+        (second,) = t.update("ReadyCheck")
+        self.assertNotEqual(first.accept_token, second.accept_token)
+        self.assertFalse(t.accepts(first.accept_token))
+        self.assertTrue(t.accepts(second.accept_token))
+
 
 class FakeClient:
-    def __init__(self, phases):
+    def __init__(self, phases, ready_check=None):
         self.phases = list(phases)
+        self.current = None
+        self.accepted = 0
+        self.ready = ready_check or {"state": "InProgress", "playerResponse": "None"}
 
     def gameflow_phase(self):
         if not self.phases:
@@ -50,16 +72,26 @@ class FakeClient:
         p = self.phases.pop(0)
         if isinstance(p, Exception):
             raise p
+        self.current = p
         return p
+
+    def ready_check(self):
+        return self.ready
+
+    def accept_ready_check(self):
+        self.accepted += 1
+        self.ready = {"state": "InProgress", "playerResponse": "Accepted"}
 
 
 class RecordingNotifier:
     def __init__(self, fail=False):
         self.sent = []
+        self.tokens = []
         self.fail = fail
 
-    def send(self, title, message, urgent=False):
+    def send(self, title, message, urgent=False, accept_token=None):
         self.sent.append(title)
+        self.tokens.append(accept_token)
         if self.fail:
             raise OSError("network down")
 
@@ -77,14 +109,67 @@ class RunLoopTest(unittest.TestCase):
             return clients.pop(0)
 
         n = RecordingNotifier()
-        run(n, Settings(), sleep=lambda s: None, connect=connect, max_loops=8)
+        run(n, Settings(), sleep=lambda s: None, connect=connect, max_loops=8, send=sync_send)
         self.assertEqual(n.sent, ["マッチが見つかりました"] * 2)
 
     def test_notify_failure_does_not_stop_loop(self):
         client = FakeClient(["ReadyCheck", "Matchmaking", "ReadyCheck"])
         n = RecordingNotifier(fail=True)
-        run(n, Settings(), sleep=lambda s: None, connect=lambda: client, max_loops=3)
+        run(n, Settings(), sleep=lambda s: None, connect=lambda: client, max_loops=3, send=sync_send)
         self.assertEqual(len(n.sent), 2)
+
+    def test_phone_accept_accepts_current_match_once(self):
+        client = FakeClient(["Matchmaking", "ReadyCheck", "ReadyCheck", "ReadyCheck"])
+        n = RecordingNotifier()
+        inbox = []
+
+        def tokens():
+            out, inbox[:] = list(inbox), []
+            return out
+
+        def sleep(_):
+            # 通知が届いた直後に、スマホで承諾ボタンを2回押したことにする
+            if client.current == "ReadyCheck" and not client.accepted and n.tokens[-1]:
+                inbox.extend([n.tokens[-1], n.tokens[-1]])
+
+        run(n, Settings(), sleep=sleep, connect=lambda: client, max_loops=4,
+            accept_tokens=tokens, send=sync_send)
+        self.assertEqual(client.accepted, 1)
+        self.assertIn("承諾しました", n.sent)
+
+    def test_stale_token_is_ignored(self):
+        client = FakeClient(["ReadyCheck", "Matchmaking", "ReadyCheck", "ReadyCheck"])
+        n = RecordingNotifier()
+        inbox = []
+        state = {"first": None}
+
+        def tokens():
+            out, inbox[:] = list(inbox), []
+            return out
+
+        def sleep(_):
+            if state["first"] is None and n.tokens:
+                state["first"] = n.tokens[0]
+            if client.current == "ReadyCheck" and len(n.sent) == 2:
+                inbox.append(state["first"])  # 前のマッチの通知のボタン
+
+        run(n, Settings(), sleep=sleep, connect=lambda: client, max_loops=4,
+            accept_tokens=tokens, send=sync_send)
+        self.assertEqual(client.accepted, 0)
+
+    def test_does_not_accept_if_already_answered(self):
+        client = FakeClient(["ReadyCheck", "ReadyCheck"],
+                            ready_check={"state": "InProgress", "playerResponse": "Accepted"})
+        n = RecordingNotifier()
+        inbox = []
+
+        def tokens():
+            out, inbox[:] = list(inbox), []
+            return out
+
+        run(n, Settings(), sleep=lambda s: inbox.extend(t for t in n.tokens[:1] if t),
+            connect=lambda: client, max_loops=2, accept_tokens=tokens, send=sync_send)
+        self.assertEqual(client.accepted, 0)
 
 
 if __name__ == "__main__":
