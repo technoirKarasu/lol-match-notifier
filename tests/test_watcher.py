@@ -132,10 +132,29 @@ class RunLoopTest(unittest.TestCase):
             if client.current == "ReadyCheck" and not client.accepted and n.tokens[-1]:
                 inbox.extend([n.tokens[-1], n.tokens[-1]])
 
-        run(n, Settings(), sleep=sleep, connect=lambda: client, max_loops=4,
-            accept_tokens=tokens, send=sync_send)
+        def wait(_):
+            sleep(_)
+            return tokens()
+
+        run(n, Settings(), connect=lambda: client, max_loops=4,
+            wait_for_tokens=wait, send=sync_send)
         self.assertEqual(client.accepted, 1)
         self.assertIn("承諾しました", n.sent)
+
+    def test_confirmation_is_high_priority(self):
+        client = FakeClient(["ReadyCheck", "ReadyCheck"])
+        n = RecordingNotifier()
+        urgent = {}
+        orig = n.send
+
+        def send(title, message, u=False, accept_token=None):
+            urgent[title] = u
+            orig(title, message, u, accept_token)
+
+        n.send = send
+        run(n, Settings(), connect=lambda: client, max_loops=2,
+            wait_for_tokens=lambda _: [t for t in n.tokens[:1] if t], send=sync_send)
+        self.assertTrue(urgent.get("承諾しました"))
 
     def test_stale_token_is_ignored(self):
         client = FakeClient(["ReadyCheck", "Matchmaking", "ReadyCheck", "ReadyCheck"])
@@ -153,8 +172,12 @@ class RunLoopTest(unittest.TestCase):
             if client.current == "ReadyCheck" and len(n.sent) == 2:
                 inbox.append(state["first"])  # 前のマッチの通知のボタン
 
-        run(n, Settings(), sleep=sleep, connect=lambda: client, max_loops=4,
-            accept_tokens=tokens, send=sync_send)
+        def wait(_):
+            sleep(_)
+            return tokens()
+
+        run(n, Settings(), connect=lambda: client, max_loops=4,
+            wait_for_tokens=wait, send=sync_send)
         self.assertEqual(client.accepted, 0)
 
     def test_does_not_accept_if_already_answered(self):
@@ -167,8 +190,11 @@ class RunLoopTest(unittest.TestCase):
             out, inbox[:] = list(inbox), []
             return out
 
-        run(n, Settings(), sleep=lambda s: inbox.extend(t for t in n.tokens[:1] if t),
-            connect=lambda: client, max_loops=2, accept_tokens=tokens, send=sync_send)
+        def wait(_):
+            inbox.extend(t for t in n.tokens[:1] if t)
+            return tokens()
+
+        run(n, Settings(), connect=lambda: client, max_loops=2, wait_for_tokens=wait, send=sync_send)
         self.assertEqual(client.accepted, 0)
 
 

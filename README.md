@@ -20,7 +20,7 @@ LoLのマッチが成立（承諾待ち）になった瞬間に、スマホへ�
 | マッチ成立の検知 | LoLクライアントのローカルAPI（LCU）の `GET /lol-gameflow/v1/gameflow-phase` を0.25秒ごとに読む | フェーズが `ReadyCheck` になった瞬間がマッチ成立。画面認識より確実で軽い |
 | ポーリング vs WebSocket | ポーリング（0.25秒間隔） | WebSocketの方が即時だが追加ライブラリが要る。PC内の通信なので0.25秒間隔でも負荷は小さく、検知の遅れは最大0.25秒 |
 | 通知の送信 | 別スレッドで送る | ネットワーク往復を待つ間も監視を止めず、承諾の操作にすぐ反応できるようにするため |
-| スマホからの承諾 | ntfy の「承諾」ボタン → 返信用トピックに `accept <token>` を投稿 → PCがそのトピックを購読して受け取り、`POST /lol-matchmaking/v1/ready-check/accept` | PCのポートを開けずに済む（ルーター設定不要）。token はマッチごとの使い捨てなので、古い通知のボタンを押しても今のマッチは承諾されない。二度押しも無視する |
+| スマホからの承諾 | ntfy の「承諾」ボタン → 返信用トピックに `accept <token>` を投稿 → PCがそのトピックを購読して受け取り、`POST /lol-matchmaking/v1/ready-check/accept` | PCのポートを開けずに済む（ルーター設定不要）。token はマッチごとの使い捨てなので、古い通知のボタンを押しても今のマッチは承諾されない。二度押しも無視する。ボタンの受信で監視ループがすぐ起きるので、PC側の処理は0.01秒程度 |
 | 接続情報 | LoLのインストール先にある `lockfile`（`LeagueClient:pid:port:password:https`）を読み、`riot:password` の Basic 認証で `https://127.0.0.1:port` に接続 | クライアント起動のたびにポートとパスワードが変わるため。再起動にも自動で追従する |
 | 証明書 | 検証しない（接続先は 127.0.0.1 固定） | LCU は Riot の自己署名証明書を使うため |
 | 通知 | ntfy（既定）か Discord Webhook | どちらも無料。ntfy はアカウント登録不要で、HTTP で1回 POST するだけ。LINE Notify は2025年に終了済み、Pushover は有料 |
@@ -66,6 +66,9 @@ tests/        単体テスト（LCU と通知先はローカルの偽サーバ�
 このフォルダで `config.example.toml` をコピーして `config.toml` にし、
 ntfy ならトピック名、Discord なら `method = "discord"` と Webhook URL を書きます。
 スマホから承諾したい場合は `phone_accept = true` にします（ntfy のみ。返信用トピックはスマホで購読しなくてよい）。
+
+通知や「承諾しました」の届き方が遅いときは、Android の ntfy アプリで **Instant delivery（即時配信）** を有効にしてください。
+有効にしないと、スマホが省電力状態のときに Google の配信経由になり、届くのが遅れることがあります（常駐通知が1つ増えます）。
 LoL を `C:\Riot Games` 以外に入れている場合は `lockfile_path` も書きます。Windowsのパスは `'E:\Games\...'` のように**シングルクォート**で囲んでください（ダブルクォートだと `\` がエラーになります）。
 
 `config.toml` には合言葉やURLが入るので、人に見せたり GitHub に上げたりしないでください（`.gitignore` 済み）。

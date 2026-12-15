@@ -86,12 +86,14 @@ def run(
     sleep: Callable[[float], None] = time.sleep,
     connect: Callable[[], LcuClient] | None = None,
     max_loops: int | None = None,
-    accept_tokens: Callable[[], list[str]] | None = None,
+    wait_for_tokens: Callable[[float], list[str]] | None = None,
     send: Callable[[Notifier, Event], None] = _send_in_background,
 ) -> None:
     """メインループ。クライアントの再起動にも追従する。
 
-    accept_tokens: スマホから届いた承諾 token を取り出す関数（無ければスマホ承諾は無効）。
+    wait_for_tokens: 最大 n 秒待ち、その間にスマホから届いた承諾 token を返す関数。
+    これを sleep の代わりに使うので、ボタンが押されるとすぐにループが回る。
+    無ければスマホ承諾は無効。
     """
 
     def default_connect() -> LcuClient:
@@ -105,6 +107,8 @@ def run(
     client: LcuClient | None = None
     waiting_logged = False
     loops = 0
+    pending: list[str] = []
+    received_at = time.monotonic()
 
     while max_loops is None or loops < max_loops:
         loops += 1
@@ -119,16 +123,19 @@ def run(
                 log.info("通知: %s", event.title)
                 send(notifier, event)
 
-            for token in accept_tokens() if accept_tokens else []:
+            for token in pending:
                 if not tracker.accepts(token):
                     log.info("スマホから承諾が届きましたが、対象のマッチではないので無視しました")
                     continue
                 state = client.ready_check()
                 if state.get("state") == "InProgress" and state.get("playerResponse") == "None":
                     client.accept_ready_check()
-                    log.info("スマホからの操作でマッチを承諾しました")
                     tracker.token = None  # 同じボタンの二度押しを無視する
-                    send(notifier, Event("承諾しました", "PCに戻ってバンピックに参加してください"))
+                    # 確認の通知も優先度を上げて、スマホに早く届くようにする
+                    send(notifier, Event("承諾しました", "PCに戻ってバンピックに参加してください", True))
+                    log.info("スマホからの操作でマッチを承諾しました（受信から %.2f 秒）",
+                             time.monotonic() - received_at)
+            pending = []
         except ClientNotRunning as e:
             if client is not None or not waiting_logged:
                 log.info("クライアント待ち: %s", e)
@@ -136,7 +143,12 @@ def run(
             client = None
             tracker.last = None
             tracker.token = None
+            pending = []
             sleep(settings.reconnect_interval)
             continue
 
-        sleep(settings.poll_interval)
+        if wait_for_tokens:
+            pending = wait_for_tokens(settings.poll_interval)
+            received_at = time.monotonic()
+        else:
+            sleep(settings.poll_interval)

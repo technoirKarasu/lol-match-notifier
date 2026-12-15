@@ -72,15 +72,15 @@ def main(argv: list[str] | None = None) -> None:
         notify_champ_select=bool(cfg.get("notify_champ_select", False)),
         lockfile_path=cfg.get("lockfile_path") or None,
     )
-    accept_tokens = None
+    wait_for_tokens = None
     topic = reply_topic(cfg)
     if topic:
         listener = ReplyListener(cfg.get("ntfy_server", "https://ntfy.sh"), topic).start()
-        accept_tokens = listener.drain
+        wait_for_tokens = listener.wait
         print("スマホからの承諾: 有効")
     print("監視を始めます（止めるときは Ctrl+C）")
     try:
-        run(notifier, settings, accept_tokens=accept_tokens)
+        run(notifier, settings, wait_for_tokens=wait_for_tokens)
     except KeyboardInterrupt:
         print("終了しました")
 

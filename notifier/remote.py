@@ -68,6 +68,14 @@ class ReplyListener:
             time.sleep(backoff)
             backoff = min(backoff * 2, 30.0)
 
+    def wait(self, timeout: float) -> list[str]:
+        """最大 timeout 秒待つ。承諾が届いたらその場で返す（ポーリング間隔を待たない）。"""
+        try:
+            first = self.tokens.get(timeout=timeout)
+        except queue.Empty:
+            return []
+        return [first] + self.drain()
+
     def drain(self) -> list[str]:
         out = []
         while True:

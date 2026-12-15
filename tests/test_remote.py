@@ -28,6 +28,19 @@ class HandleLineTest(unittest.TestCase):
         self.assertEqual(l.drain(), [])
 
 
+class WaitTest(unittest.TestCase):
+    def test_returns_as_soon_as_token_arrives(self):
+        l = ReplyListener("https://example.invalid", "t")
+        threading.Timer(0.05, lambda: l.handle_line(json.dumps({"event": "message", "message": "accept a"}))).start()
+        t0 = time.monotonic()
+        self.assertEqual(l.wait(5), ["a"])
+        self.assertLess(time.monotonic() - t0, 1)
+
+    def test_times_out_empty(self):
+        l = ReplyListener("https://example.invalid", "t")
+        self.assertEqual(l.wait(0.05), [])
+
+
 class FakeNtfyStream(BaseHTTPRequestHandler):
     path_seen = None
 
