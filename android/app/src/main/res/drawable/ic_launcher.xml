@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- アプリのアイコン（緑の丸に白いチェック） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FF1E9E57"
+        android:pathData="M24,2A22,22 0,1 1,23.99 2z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M20,31.4L13.6,25l-2.1,2.1L20,35.6 36.5,19.1l-2.1,-2.1L20,31.4z" />
+</vector>

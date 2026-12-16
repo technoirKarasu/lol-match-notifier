@@ -1,0 +1,57 @@
+name: Android アプリのビルド
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: テストとビルド
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle --no-daemon testDebugUnitTest assembleDebug 2>&1 | tee build.log
+
+      - name: 失敗したときの要点を表示
+        if: failure()
+        working-directory: android
+        run: |
+          msg=$(grep -E "^e: |error:|What went wrong|FAILED|Exception|AAPT" -A4 build.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=ビルド失敗::${msg}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lol-match-notifier-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      # スマホのブラウザから取れるように、リリース「android-latest」に最新のAPKを置く
+      - name: リリースに置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk lol-match-notifier.apk
+          gh release view android-latest >/dev/null 2>&1 || \
+            gh release create android-latest --prerelease \
+              --title "Android アプリ（最新）" \
+              --notes "main に変更が入るたびに、lol-match-notifier.apk が自動で更新されます。"
+          gh release upload android-latest lol-match-notifier.apk --clobber
