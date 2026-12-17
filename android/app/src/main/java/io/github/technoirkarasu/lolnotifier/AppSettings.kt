@@ -27,6 +27,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("running", false)
         set(value) = prefs.edit().putBoolean("running", value).apply()
 
+    /** スマホを使っている最中の出し方。true=画面いっぱいの承諾画面、false=上から出る通知（バナー）。 */
+    var fullScreenWhileInUse: Boolean
+        get() = prefs.getBoolean("full_screen_in_use", true)
+        set(value) = prefs.edit().putBoolean("full_screen_in_use", value).apply()
+
     val isConfigured: Boolean
         get() = topic.isNotEmpty()
 

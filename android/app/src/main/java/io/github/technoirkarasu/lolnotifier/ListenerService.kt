@@ -104,7 +104,10 @@ class ListenerService : Service() {
                 val token = event.token ?: return
                 Http.prewarm(AppSettings(this).server)
                 val deadline = NtfyParser.deadlineMillis(event, now)
-                if (isInUse()) {
+                if (isInUse() && !AppSettings(this).fullScreenWhileInUse) {
+                    // 使用中で「バナー」を選んでいる: 上から出る通知だけ
+                    Alerts.showMatch(this, event, deadline)
+                } else if (isInUse()) {
                     // 使用中: ほかのアプリの上に画面いっぱいの承諾画面を出す。出せなければ通知（上から出るバナー）
                     main.post {
                         if (!OverlayAlert.show(this, token, event.title, deadline)) {

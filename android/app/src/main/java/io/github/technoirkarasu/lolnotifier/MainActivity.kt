@@ -17,6 +17,8 @@ import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -80,6 +82,8 @@ class MainActivity : Activity() {
         column.addView(serverInput)
         column.addView(button("保存して待ち受けを開始") { saveAndStart() })
         column.addView(button("待ち受けを止める") { stop() })
+        column.addView(label("スマホを使っている最中にマッチしたときの出し方"))
+        column.addView(inUseChoice())
         column.addView(label("気づきやすくするための許可（上から順に）"))
         column.addView(button("1. 通知を許可") { requestNotifications() })
         column.addView(button("2. ロック中の全画面表示を許可") { openFullScreenSetting() })
@@ -88,8 +92,8 @@ class MainActivity : Activity() {
         column.addView(label("確認"))
         column.addView(button("承諾画面をテスト表示（PCには送らない）") { showTest() })
         column.addView(
-            label("「ほかのアプリの上に表示」を許可していれば、スマホを使っている最中もこの画面がいっぱいに出ます。" +
-                "許可がないと、使用中は上から出る通知になります。"),
+            label("ロック中は、2. を許可していれば常に画面いっぱいに出ます。" +
+                "使用中に画面いっぱいで出すには 3. の許可も必要です。許可がないと上から出る通知になります。"),
         )
 
         setContentView(ScrollView(this).apply { addView(column) })
@@ -152,6 +156,34 @@ class MainActivity : Activity() {
         }
     }
 
+    /** 使用中の出し方を選ぶ（画面いっぱい／バナー）。押した時点で保存する。 */
+    private fun inUseChoice(): RadioGroup {
+        val group = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        val full = RadioButton(this).apply {
+            id = ID_FULL
+            text = "画面いっぱいのデカボタン"
+            textSize = 16f
+        }
+        val banner = RadioButton(this).apply {
+            id = ID_BANNER
+            text = "上から出る通知（バナー）だけ"
+            textSize = 16f
+        }
+        group.addView(full)
+        group.addView(banner)
+        group.check(if (settings.fullScreenWhileInUse) ID_FULL else ID_BANNER)
+        group.setOnCheckedChangeListener { _, checked ->
+            val wantFull = checked == ID_FULL
+            settings.fullScreenWhileInUse = wantFull
+            if (wantFull && !Settings.canDrawOverlays(this)) {
+                toast("画面いっぱいで出すには「ほかのアプリの上に表示」を許可してください")
+                openOverlaySetting()
+            }
+            updateStatus()
+        }
+        return group
+    }
+
     private fun openOverlaySetting() {
         startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
     }
@@ -194,8 +226,16 @@ class MainActivity : Activity() {
             append(mark(fullScreen)).append(" 全画面  ")
             append(mark(overlay)).append(" 前に出す  ")
             append(mark(battery)).append(" 電池")
+            if (settings.fullScreenWhileInUse && !overlay) {
+                append('\n').append("※ 使用中を画面いっぱいにするには 3. の許可が必要です")
+            }
         }
         statusView.setTextColor(if (settings.running && Events.connected) Color.rgb(30, 130, 70) else Color.DKGRAY)
+    }
+
+    companion object {
+        private const val ID_FULL = 1001
+        private const val ID_BANNER = 1002
     }
 
     private fun toast(text: String) {
