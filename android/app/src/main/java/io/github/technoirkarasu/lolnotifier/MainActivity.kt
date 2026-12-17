@@ -87,6 +87,10 @@ class MainActivity : Activity() {
         column.addView(button("4. 電池の最適化を外す（届く遅れを防ぐ）") { openBatterySetting() })
         column.addView(label("確認"))
         column.addView(button("承諾画面をテスト表示（PCには送らない）") { showTest() })
+        column.addView(
+            label("「ほかのアプリの上に表示」を許可していれば、スマホを使っている最中もこの画面がいっぱいに出ます。" +
+                "許可がないと、使用中は上から出る通知になります。"),
+        )
 
         setContentView(ScrollView(this).apply { addView(column) })
     }
@@ -162,6 +166,8 @@ class MainActivity : Activity() {
     }
 
     private fun showTest() {
+        val deadline = System.currentTimeMillis() + NtfyParser.READY_CHECK_MILLIS
+        if (OverlayAlert.show(this, "test", "マッチが見つかりました（テスト）", deadline, test = true)) return
         startActivity(
             AcceptActivity.intent(
                 this, "test", "マッチが見つかりました（テスト）",

@@ -1,12 +1,15 @@
 package io.github.technoirkarasu.lolnotifier
 
+import android.app.KeyguardManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
-import android.provider.Settings
+import android.os.Looper
+import android.os.PowerManager
 import okhttp3.Call
 import okhttp3.Request
 import java.io.IOException
@@ -22,7 +25,16 @@ class ListenerService : Service() {
     @Volatile
     private var call: Call? = null
 
+    private val main = Handler(Looper.getMainLooper())
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /** 画面がついていてロックが外れている（スマホを使っている最中）か。 */
+    private fun isInUse(): Boolean {
+        val power = getSystemService(PowerManager::class.java)
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        return power.isInteractive && !keyguard.isKeyguardLocked
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -92,17 +104,16 @@ class ListenerService : Service() {
                 val token = event.token ?: return
                 Http.prewarm(AppSettings(this).server)
                 val deadline = NtfyParser.deadlineMillis(event, now)
-                Alerts.showMatch(this, event, deadline)
-                // 「ほかのアプリの上に表示」を許可していれば、スマホを使っている最中でも承諾画面を前に出す
-                if (Settings.canDrawOverlays(this)) {
-                    try {
-                        startActivity(
-                            AcceptActivity.intent(this, token, event.title, deadline)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    } catch (e: RuntimeException) {
-                        // 出せなくても通知は出ている
+                if (isInUse()) {
+                    // 使用中: ほかのアプリの上に画面いっぱいの承諾画面を出す。出せなければ通知（上から出るバナー）
+                    main.post {
+                        if (!OverlayAlert.show(this, token, event.title, deadline)) {
+                            Alerts.showMatch(this, event, deadline)
+                        }
                     }
+                } else {
+                    // ロック中・画面オフ: 通知の全画面表示で承諾画面を出す
+                    Alerts.showMatch(this, event, deadline)
                 }
                 Events.post(event)
             }

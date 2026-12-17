@@ -7,3 +7,7 @@ android/build/
 android/app/build/
 android/local.properties
 android/build.log
+notifier.log
+notifier.log.*
+notifier.pid
+notifier.lock
