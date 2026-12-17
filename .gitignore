@@ -11,3 +11,7 @@ notifier.log
 notifier.log.*
 notifier.pid
 notifier.lock
+build/
+dist/
+*.spec
+config.tmp

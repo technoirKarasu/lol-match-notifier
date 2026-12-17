@@ -101,13 +101,18 @@ def run(
     max_loops: int | None = None,
     wait_for_tokens: Callable[[float], list[str]] | None = None,
     send: Callable[[Notifier, Event], None] = _send_in_background,
+    stop: threading.Event | None = None,
 ) -> None:
     """メインループ。クライアントの再起動にも追従する。
 
     wait_for_tokens: 最大 n 秒待ち、その間にスマホから届いた承諾 token を返す関数。
     これを sleep の代わりに使うので、ボタンが押されるとすぐにループが回る。
     無ければスマホ承諾は無効。
+    stop: セットされるとループを抜ける（設定画面の「停止」用）。待ち時間もすぐ切り上げる。
     """
+    stop = stop or threading.Event()
+    if sleep is time.sleep:
+        sleep = stop.wait
 
     def default_connect() -> LcuClient:
         path = find_lockfile(settings.lockfile_path)
@@ -123,7 +128,7 @@ def run(
     pending: list[str] = []
     received_at = time.monotonic()
 
-    while max_loops is None or loops < max_loops:
+    while not stop.is_set() and (max_loops is None or loops < max_loops):
         loops += 1
         try:
             if client is None:

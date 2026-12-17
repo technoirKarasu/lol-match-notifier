@@ -2,7 +2,7 @@ import time
 import unittest
 
 from notifier.lcu import ClientNotRunning
-from notifier.watcher import Event, PhaseTracker, Settings, run
+from notifier.watcher import PhaseTracker, Settings, run
 
 
 def sync_send(notifier, event):

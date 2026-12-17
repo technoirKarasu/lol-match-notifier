@@ -11,57 +11,19 @@ import atexit
 import logging
 import os
 import sys
-import tomllib
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from .notify import DiscordNotifier, NtfyNotifier
+from .config_store import ConfigError, build_notifier, load_config, reply_topic, settings_from_config
 from .remote import ReplyListener
-from .watcher import Settings, run
+from .watcher import run
 
 
 LOG_FILE = "notifier.log"
 PID_FILE = "notifier.pid"
 LOCK_FILE = "notifier.lock"
 
-
-class ConfigError(Exception):
-    """設定ファイルの問題。メッセージはそのまま利用者に見せる。"""
-
-
-def load_config(path: Path) -> dict:
-    if not path.exists():
-        raise ConfigError(f"設定ファイルがありません: {path}\nconfig.example.toml をコピーして config.toml を作ってください。")
-    try:
-        with path.open("rb") as f:
-            return tomllib.load(f)
-    except tomllib.TOMLDecodeError as e:
-        raise ConfigError(
-            f"{path} の書き方に誤りがあります: {e}\n"
-            "Windowsのパス（\\ を含む文字列）は、ダブルクォートではなくシングルクォートで囲んでください。\n"
-            "例: lockfile_path = 'C:\\Riot Games\\League of Legends\\lockfile'"
-        )
-
-
-def reply_topic(cfg: dict) -> str | None:
-    """スマホ承諾が有効なら返信用トピック名を返す（ntfy のときだけ）。"""
-    if cfg.get("method", "ntfy") != "ntfy" or not cfg.get("phone_accept", False):
-        return None
-    return cfg.get("ntfy_reply_topic") or f"{cfg.get('ntfy_topic', '')}-reply"
-
-
-def build_notifier(cfg: dict):
-    method = cfg.get("method", "ntfy")
-    if method == "ntfy":
-        return NtfyNotifier(
-            cfg.get("ntfy_topic", ""),
-            cfg.get("ntfy_server", "https://ntfy.sh"),
-            reply_topic=reply_topic(cfg),
-            tap_to_accept=bool(cfg.get("tap_to_accept", True)),
-        )
-    if method == "discord":
-        return DiscordNotifier(cfg.get("discord_webhook_url", ""))
-    raise ConfigError(f"method は ntfy か discord を指定してください（今: {method}）")
+__all__ = ["ConfigError", "build_notifier", "load_config", "reply_topic", "SingleInstance", "write_pid", "main"]
 
 
 class SingleInstance:
@@ -162,12 +124,7 @@ def main(argv: list[str] | None = None) -> None:
             sys.exit(1)
         write_pid(Path(PID_FILE))
 
-    settings = Settings(
-        poll_interval=float(cfg.get("poll_interval", 0.25)),
-        notify_champ_select=bool(cfg.get("notify_champ_select", False)),
-        remind_after=float(cfg.get("remind_after", 5.0)),
-        lockfile_path=cfg.get("lockfile_path") or None,
-    )
+    settings = settings_from_config(cfg)
     wait_for_tokens = None
     topic = reply_topic(cfg)
     if topic:

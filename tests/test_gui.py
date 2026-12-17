@@ -1,0 +1,120 @@
+"""設定画面のテスト。tkinter と画面（Windows、または Linux の Xvfb）がある環境でだけ動く。"""
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+try:
+    import tkinter as tk
+except ImportError:  # tkinter の無い Python
+    tk = None
+
+
+def _display_ok() -> bool:
+    if tk is None:
+        return False
+    if sys.platform != "win32" and not os.environ.get("DISPLAY"):
+        return False
+    try:
+        tk.Tk().destroy()
+        return True
+    except tk.TclError:
+        return False
+
+
+class FakeMonitor:
+    def __init__(self):
+        self.running = False
+        self.started = []
+
+    def start(self, cfg):
+        self.started.append(cfg)
+        self.running = True
+
+    def stop(self, timeout=3.0):
+        self.running = False
+
+
+@unittest.skipUnless(_display_ok(), "tkinter と画面が必要")
+class AppTest(unittest.TestCase):
+    def setUp(self):
+        from notifier import gui
+
+        self.gui = gui
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.dir.name) / "config.toml"
+        self.root = tk.Tk()
+        self.monitor = FakeMonitor()
+        self.errors = []
+        patcher = mock.patch.object(gui.App, "_error", lambda _self, m: self.errors.append(m))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.app = gui.App(self.root, self.path, monitor=self.monitor)
+
+    def tearDown(self):
+        self.root.destroy()
+        self.dir.cleanup()
+
+    def test_first_run_shows_new_topic(self):
+        from notifier.config_store import is_valid_topic
+
+        self.assertTrue(is_valid_topic(self.app.topic.get()))
+        self.assertIn("保存して開始", self.app.status.get())
+        self.app.start_if_saved()
+        self.assertEqual(self.monitor.started, [])
+
+    def test_save_and_start_writes_config(self):
+        from notifier.config_store import load_config
+
+        self.app.topic.set("lol-test-topi-cxyz")
+        self.app.lockfile.set(r"E:\Riot Games\League of Legends\lockfile")
+        self.app.save_and_start()
+        cfg = load_config(self.path)
+        self.assertEqual(cfg["ntfy_topic"], "lol-test-topi-cxyz")
+        self.assertEqual(cfg["lockfile_path"], r"E:\Riot Games\League of Legends\lockfile")
+        self.assertTrue(cfg["phone_accept"])
+        self.assertEqual(len(self.monitor.started), 1)
+        self.assertIn("監視中", self.app.status.get())
+        self.app.stop()
+        self.assertIn("止まっています", self.app.status.get())
+
+    def test_invalid_topic_is_rejected(self):
+        self.app.topic.set("合言葉")
+        self.app.save_and_start()
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.monitor.started, [])
+        self.assertTrue(self.errors)
+
+    def test_saved_config_starts_on_launch(self):
+        self.app.topic.set("lol-aaaa-bbbb-cccc")
+        self.app.save_and_start()
+        root2 = tk.Tk()
+        try:
+            monitor2 = FakeMonitor()
+            app2 = self.gui.App(root2, self.path, monitor=monitor2)
+            self.assertEqual(app2.topic.get(), "lol-aaaa-bbbb-cccc")
+            app2.start_if_saved()
+            self.assertEqual(monitor2.started[0]["ntfy_topic"], "lol-aaaa-bbbb-cccc")
+        finally:
+            root2.destroy()
+
+    def test_copy_topic(self):
+        self.app.topic.set("lol-copy-copy-copy")
+        self.app.copy_topic()
+        self.assertEqual(self.root.clipboard_get(), "lol-copy-copy-copy")
+
+
+@unittest.skipUnless(_display_ok(), "tkinter と画面が必要")
+class SmokeTest(unittest.TestCase):
+    def test_main_smoke(self):
+        from notifier import gui
+
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(gui.main(["--smoke", "--config", str(Path(d) / "config.toml")]), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
