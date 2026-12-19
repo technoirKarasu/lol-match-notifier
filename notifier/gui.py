@@ -1,7 +1,7 @@
 """設定画面つきの起動（exe / app.pyw）。
 
 ダブルクリックすると小さな窓が開く。上から順に「① 合言葉をスマホに入れる → ② 開始」で使える。
-ふだん触らない項目（スマホ承諾のオン・オフ、LoL のフォルダ、合言葉の作り直し、ログ）は
+スマホからの承諾はいつもオン。ふだん触らない項目（LoL のフォルダ、合言葉の作り直し、ログ）は
 「詳細設定」にまとめてある。設定は config.toml に書き出すので、ファイルを手で開く必要はない。
 """
 
@@ -11,7 +11,6 @@ import argparse
 import logging
 import queue
 import sys
-import threading
 import time
 from logging.handlers import QueueHandler, RotatingFileHandler
 from pathlib import Path
@@ -22,7 +21,6 @@ from .config_store import (
     CONFIG_NAME,
     ConfigError,
     app_dir,
-    build_notifier,
     generate_topic,
     is_valid_topic,
     load_or_default,
@@ -95,7 +93,8 @@ class App:
         ttk.Button(frame, text="コピー", command=self.copy_topic).grid(row=3, column=1, padx=(6, 0))
         ttk.Label(
             frame,
-            text="コピーして LINE の Keep メモなどでスマホに送ると楽です。人には見せないでください。",
+            text="合言葉は自動で作ってあります。好きな文字（英数字と - _）に書き換えても使えます。\n"
+            "コピーして LINE の Keep メモなどでスマホに送ると楽です。人には見せないでください。",
             foreground=GRAY,
         ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(2, 0))
 
@@ -105,7 +104,6 @@ class App:
         buttons.grid(row=6, column=0, columnspan=2, sticky="w")
         self.main_button = ttk.Button(buttons, command=self.toggle, width=16)
         self.main_button.pack(side="left")
-        ttk.Button(buttons, text="テスト通知を送る", command=self.test_notify).pack(side="left", padx=(8, 0))
 
         self.autostart = tk.BooleanVar(value=autostart.is_enabled())
         auto = ttk.Checkbutton(frame, text="PC を起動したら自動で始める", variable=self.autostart, command=self.toggle_autostart)
@@ -123,11 +121,6 @@ class App:
         adv.columnconfigure(0, weight=1)
         self.advanced = adv
         self._adv_open = False
-
-        self.phone_accept = tk.BooleanVar(value=bool(self.cfg.get("phone_accept", True)))
-        ttk.Checkbutton(adv, text="スマホから承諾する（押したときだけ。自動では承諾しません）", variable=self.phone_accept).grid(
-            row=0, column=0, columnspan=3, sticky="w", pady=(8, 0)
-        )
 
         ttk.Label(adv, text="LoL のフォルダ（ふつうは自動で見つかります）").grid(row=1, column=0, columnspan=3, sticky="w", pady=(10, 2))
         self.lockfile = tk.StringVar(value=str(self.cfg.get("lockfile_path", "")))
@@ -157,7 +150,7 @@ class App:
         cfg = dict(self.cfg)
         cfg["method"] = "ntfy"
         cfg["ntfy_topic"] = "".join(self.topic.get().split())
-        cfg["phone_accept"] = bool(self.phone_accept.get())
+        cfg["phone_accept"] = True  # スマホからの承諾はいつもオン（押したときだけ承諾し、自動では承諾しない）
         cfg["lockfile_path"] = self.lockfile.get().strip()
         return cfg
 
@@ -194,20 +187,6 @@ class App:
     def stop(self) -> None:
         self.monitor.stop()
         self.update_status()
-
-    def test_notify(self) -> None:
-        cfg = self.form_config()
-        if not self.validate(cfg):
-            return
-
-        def work() -> None:
-            try:
-                build_notifier(cfg).send("テスト通知", "LoL Match Notifier の設定ができています", urgent=True)
-                logging.info("テスト通知を送りました。スマホに届いたか確認してください。")
-            except Exception as e:
-                logging.error("テスト通知を送れませんでした: %s", e)
-
-        threading.Thread(target=work, daemon=True).start()
 
     def copy_topic(self) -> None:
         self.root.clipboard_clear()

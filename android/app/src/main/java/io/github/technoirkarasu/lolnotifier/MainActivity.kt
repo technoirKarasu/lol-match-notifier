@@ -42,9 +42,6 @@ class MainActivity : Activity() {
     private lateinit var mainButton: Button
     private lateinit var topicInput: EditText
     private lateinit var topicError: TextView
-    private lateinit var serverInput: EditText
-    private lateinit var replyInput: EditText
-    private lateinit var advanced: LinearLayout
     private lateinit var overlayRow: PermissionRow
     private val rows = mutableListOf<PermissionRow>()
     private var lastStatus = ""
@@ -157,8 +154,9 @@ class MainActivity : Activity() {
         column.addView(statusCard)
 
         // ① 合言葉
-        column.addView(heading("① PC の合言葉を入れる"))
-        column.addView(hint("PC のアプリ（LoLMatchNotifier）に出ている lol-xxxx-xxxx-xxxx の文字です。"))
+        column.addView(heading("① PC と同じ合言葉を入れる"))
+        column.addView(hint("PC のアプリ（LoLMatchNotifier）に出ている合言葉をそのまま入れます。" +
+            "PC が自動で作った合言葉でも、PC で自分で決めた合言葉でも使えます。"))
         topicInput = EditText(this).apply {
             setText(settings.topic)
             hint = "lol-xxxx-xxxx-xxxx"
@@ -203,44 +201,10 @@ class MainActivity : Activity() {
         }
         rows.forEach { column.addView(it.view) }
 
-        // ③ 試す
-        column.addView(heading("③ 試す"))
-        column.addView(hint("承諾画面を出して、ボタンの大きさと震え方を確かめます。PC には何も送りません。"))
-        column.addView(fullButton("承諾画面をテスト表示") { showTest() })
-
         // 使っている最中の出し方
         column.addView(heading("スマホを使っている最中にマッチしたとき"))
         column.addView(inUseChoice())
         column.addView(hint("画面が消えているときやロック中は、どちらでも画面いっぱいに出ます。"))
-
-        // 詳細設定（ふつうは触らない）
-        advanced = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-        }
-        serverInput = textInput(settings.server, AppSettings.DEFAULT_SERVER)
-        replyInput = textInput(settings.replyTopicSetting, "空のままでよい")
-        advanced.addView(hint("自分で ntfy サーバーを立てている人や、PC の config.toml で返信用トピック名を変えた人だけ使います。"))
-        advanced.addView(label("ntfy サーバー"))
-        advanced.addView(serverInput)
-        advanced.addView(label("返信用トピック名"))
-        advanced.addView(replyInput)
-        val toggle = TextView(this).apply {
-            text = "詳細設定 ▸"
-            textSize = 15f
-            setTextColor(MUTED)
-            setPadding(0, dp(28), 0, dp(8))
-            setOnClickListener {
-                val open = advanced.visibility != View.VISIBLE
-                advanced.visibility = if (open) View.VISIBLE else View.GONE
-                text = if (open) "詳細設定 ▾" else "詳細設定 ▸"
-            }
-        }
-        column.addView(toggle)
-        column.addView(advanced)
-        if (settings.replyTopicSetting.isNotEmpty() || settings.server != AppSettings.DEFAULT_SERVER) {
-            toggle.performClick() // 変えてある人には最初から見せる
-        }
 
         column.addView(TextView(this).apply {
             text = "バージョン ${versionName()}"
@@ -314,13 +278,9 @@ class MainActivity : Activity() {
     private fun start() {
         val topic = cleanTopic(topicInput.text.toString())
         topicInput.setText(topic)
-        val reply = cleanTopic(replyInput.text.toString())
-        val server = serverInput.text.toString().trim().ifEmpty { AppSettings.DEFAULT_SERVER }
         val error = when {
             topic.isEmpty() -> "合言葉を入れてください。"
             !AppSettings.isValidTopic(topic) -> "合言葉は英数字と - _ だけです。PC の画面の文字をそのまま入れてください。"
-            reply.isNotEmpty() && !AppSettings.isValidTopic(reply) -> "詳細設定の返信用トピック名は英数字と - _ だけです。"
-            !(server.startsWith("https://") || server.startsWith("http://")) -> "詳細設定の ntfy サーバーは https:// から書いてください。"
             else -> null
         }
         if (error != null) {
@@ -330,8 +290,6 @@ class MainActivity : Activity() {
             return
         }
         settings.topic = topic
-        settings.replyTopicSetting = reply
-        settings.server = server
         settings.running = true
         ListenerService.stop(this)
         ListenerService.start(this)
@@ -392,14 +350,7 @@ class MainActivity : Activity() {
         startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
     }
 
-    // --- 試す・出し方 ---
-
-    private fun showTest() {
-        val deadline = System.currentTimeMillis() + NtfyParser.READY_CHECK_MILLIS
-        val title = "マッチが見つかりました（テスト）"
-        if (settings.fullScreenWhileInUse && OverlayAlert.show(this, "test", title, deadline, test = true)) return
-        startActivity(AcceptActivity.intent(this, "test", title, deadline, test = true))
-    }
+    // --- 出し方 ---
 
     private fun inUseChoice(): RadioGroup {
         val group = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
@@ -438,30 +389,9 @@ class MainActivity : Activity() {
         setPadding(0, 0, 0, dp(4))
     }
 
-    private fun label(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 14f
-        setTextColor(INK)
-        setPadding(0, dp(10), 0, 0)
-    }
-
-    private fun textInput(value: String, hint: String) = EditText(this).apply {
-        setText(value)
-        this.hint = hint
-        isSingleLine = true
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-    }
-
     private fun smallButton(text: String, onClick: () -> Unit) = Button(this).apply {
         this.text = text
         isAllCaps = false
-        setOnClickListener { onClick() }
-    }
-
-    private fun fullButton(text: String, onClick: () -> Unit) = Button(this).apply {
-        this.text = text
-        isAllCaps = false
-        textSize = 16f
         setOnClickListener { onClick() }
     }
 

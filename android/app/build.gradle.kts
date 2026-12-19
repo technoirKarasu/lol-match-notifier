@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.technoirkarasu.lolnotifier"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.4.1"
+        versionCode = 6
+        versionName = "0.5.0"
     }
 
     // 自分用に入れるアプリなので、リポジトリに置いた固定の鍵で署名する。

@@ -133,6 +133,33 @@ class AppTest(unittest.TestCase):
         self.app.update_status()
         self.assertIn("つながっています", self.app.substatus.get())
 
+    def test_phone_accept_is_always_on(self):
+        from notifier.config_store import load_config, save_config
+
+        save_config(self.path, {"ntfy_topic": "lol-aaaa-bbbb-cccc", "phone_accept": False})
+        root2 = tk.Tk()
+        try:
+            app2 = self.gui.App(root2, self.path, monitor=FakeMonitor())
+            app2.save_and_start()
+            self.assertTrue(load_config(self.path)["phone_accept"])
+        finally:
+            root2.destroy()
+
+    def test_no_test_button(self):
+        texts = []
+
+        def walk(widget):
+            for child in widget.winfo_children():
+                try:
+                    texts.append(str(child.cget("text")))
+                except Exception:
+                    pass
+                walk(child)
+
+        walk(self.root)
+        self.assertFalse(any("テスト" in t for t in texts))
+        self.assertFalse(any("スマホから承諾する" in t for t in texts))
+
     def test_copy_topic(self):
         self.app.topic.set("lol-copy-copy-copy")
         self.app.copy_topic()

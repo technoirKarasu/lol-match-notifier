@@ -58,12 +58,3 @@ shot 03-ready 4
 adb shell input swipe 540 1800 540 900 600
 shot 04-scrolled 2
 
-# 5. 承諾画面（テスト表示）
-tap_text "承諾画面をテスト表示"
-shot 05-accept-screen 2
-sleep 14
-
-# 6. 詳細設定を開いたところ
-tap_text "詳細設定"
-adb shell input swipe 540 1900 540 500 400
-shot 06-advanced 2
