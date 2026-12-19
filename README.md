@@ -82,3 +82,9 @@ LoL でマッチが見つかったとき、スマホに画面いっぱいの承�
 - ウイルス対策ソフトが誤って止めることがあります。
 - 使用をやめるときは、「PC を起動したら自動で始める」のチェックを外してから exe を消してください。
   設定は `%APPDATA%\LoLMatchNotifier` に残るので、要らなければそのフォルダも消してください。
+
+---
+
+LoL Match Notifier isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+
+（LoL Match Notifier は Riot Games が承認・後援したものではなく、Riot Games や同社の作品の制作・運営に公式に関わる人の見解を示すものではありません。Riot Games および関連するすべての作品は、Riot Games, Inc. の商標または登録商標です。）
