@@ -36,9 +36,14 @@ PY
 adb install -r lol-match-notifier.apk
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 
-# 1. はじめて開いたとき
+# 1. はじめて開いたとき（起動画面が消えて、設定画面が出るまで待つ）
 adb shell am start -n "$PKG/.MainActivity"
-shot 01-first-launch 4
+for _ in $(seq 1 30); do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "待ち受けを開始"; then break; fi
+  sleep 1
+done
+shot 01-first-launch 2
 
 # 2. 合言葉を入れて開始（ほかのアプリの上に表示などは、まだ許可していない）
 tap_text EDIT
