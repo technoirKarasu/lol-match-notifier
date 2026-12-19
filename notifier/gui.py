@@ -111,7 +111,7 @@ class App:
         auto.grid(row=7, column=0, columnspan=2, sticky="w", pady=(4, 0))
         if not autostart.supported():
             auto.state(["disabled"])
-        ttk.Label(frame, text="この窓を開いている間は監視しています。閉じると止まるので、ふだんは最小化してください。", foreground=GRAY).grid(
+        ttk.Label(frame, text="このウインドウを開いている間は監視しています。閉じると止まるので、ふだんは最小化してください。", foreground=GRAY).grid(
             row=8, column=0, columnspan=2, sticky="w", pady=(4, 0)
         )
 
@@ -307,7 +307,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.smoke and not lock.acquire():
         root = tk.Tk()
         root.withdraw()
-        messagebox.showinfo(TITLE, "LoL Match Notifier はもう動いています。タスクバーの窓を開いてください。")
+        messagebox.showinfo(TITLE, "LoL Match Notifier はもう動いています。タスクバーのウインドウを開いてください。")
         root.destroy()
         return 1
 

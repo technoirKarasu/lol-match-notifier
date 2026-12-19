@@ -3,7 +3,8 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DOWNLOAD_LINES = ("**ダウンロード:**", "| 入れる場所", "|---", "| PC", "| スマホ", "| まとめて")
+# ダウンロードの行と、その下の表（| で始まる行）は zip の中では要らないので、入っているものの一覧に置き換える
+DOWNLOAD_LINES = ("**ダウンロード:**", "|")
 
 
 def convert(readme: str) -> str:
