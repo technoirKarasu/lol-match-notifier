@@ -14,8 +14,13 @@ LoL でマッチが見つかったとき、スマホに画面いっぱいの承�
 
 **必要なもの:** Windows の PC と Android のスマホ（iPhone には対応していません）
 
-Releases の「Windows アプリと配布用セット（最新）」から `LoLMatchNotifier-share.zip` をダウンロードして開きます。
-PC のアプリ、スマホのアプリ、使い方の3つが入っています。
+**ダウンロード:** [最新版のページ](https://github.com/technoirKarasu/lol-match-notifier/releases/latest) のいちばん下にある「Assets」から入れます。
+
+| 入れる場所 | ファイル |
+|---|---|
+| PC（Windows） | `LoLMatchNotifier.exe` |
+| スマホ（Android） | `lol-match-notifier.apk` |
+| まとめて渡したいとき | `LoLMatchNotifier-share.zip`（上の2つと使い方入り） |
 
 ### PC
 
