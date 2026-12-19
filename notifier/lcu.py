@@ -58,12 +58,50 @@ def parse_lockfile(text: str) -> LockfileInfo:
     return LockfileInfo(process, int(pid), int(port), password, protocol)
 
 
-def find_lockfile(configured: str | None = None) -> Path | None:
-    """設定されたパス、なければよくあるインストール先から lockfile を探す。"""
-    candidates = [configured] if configured else DEFAULT_LOCKFILE_CANDIDATES
-    for c in candidates:
+# Riot クライアントが書く、LoL のインストール先の記録（C:\Riot Games 以外に入れた人もここで見つかる）
+RIOT_PRODUCT_SETTINGS = (
+    r"C:\ProgramData\Riot Games\Metadata\league_of_legends.live\league_of_legends.live.product_settings.yaml"
+)
+
+
+def riot_install_dir(settings_file: str | None = None) -> Path | None:
+    """Riot の記録から LoL のフォルダを読む。読めなければ None。"""
+    try:
+        text = Path(settings_file or RIOT_PRODUCT_SETTINGS).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for line in text.splitlines():
+        key, _, value = line.strip().partition(":")
+        if key == "product_install_full_path" and value.strip():
+            return Path(value.strip().strip("'\""))
+    return None
+
+
+def lockfile_candidates(configured: str | None = None, settings_file: str | None = None) -> list[str]:
+    if configured:
+        return [configured]
+    found = riot_install_dir(settings_file)
+    detected = [str(found / "lockfile")] if found else []
+    return detected + DEFAULT_LOCKFILE_CANDIDATES
+
+
+def find_lockfile(configured: str | None = None, settings_file: str | None = None) -> Path | None:
+    """設定されたパス、なければ Riot の記録とよくあるインストール先から lockfile を探す。
+
+    lockfile はクライアントが起動している間だけある。
+    """
+    for c in lockfile_candidates(configured, settings_file):
         if c and os.path.isfile(c):
             return Path(c)
+    return None
+
+
+def find_install_dir(configured: str | None = None, settings_file: str | None = None) -> Path | None:
+    """LoL のフォルダが見つかるか（クライアントが止まっていても分かる）。設定画面の表示用。"""
+    for c in lockfile_candidates(configured, settings_file):
+        folder = Path(c).parent
+        if folder != Path(".") and folder.is_dir():  # Windows 以外では C:\ のパスが「.」になるので除く
+            return folder
     return None
 
 

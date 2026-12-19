@@ -23,6 +23,7 @@ class Monitor:
         self._thread: threading.Thread | None = None
         self._stop: threading.Event | None = None
         self._listener = None
+        self.client_connected = False
 
     @property
     def running(self) -> bool:
@@ -40,11 +41,15 @@ class Monitor:
             wait_for_tokens = self._listener.wait
         stop = threading.Event()
         self._stop = stop
+        self.client_connected = False
+
+        def on_client(connected: bool) -> None:
+            self.client_connected = connected
 
         def work() -> None:
             log.info("監視を始めました%s", "（スマホからの承諾: 有効）" if topic else "")
             try:
-                self._runner(notifier, settings, wait_for_tokens=wait_for_tokens, stop=stop)
+                self._runner(notifier, settings, wait_for_tokens=wait_for_tokens, stop=stop, on_client=on_client)
             except Exception:
                 log.exception("監視が止まりました")
             else:
@@ -63,3 +68,4 @@ class Monitor:
             self._thread.join(timeout)
             self._thread = None
         self._stop = None
+        self.client_connected = False

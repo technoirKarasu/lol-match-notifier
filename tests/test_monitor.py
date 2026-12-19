@@ -31,7 +31,7 @@ class MonitorTest(unittest.TestCase):
         started = threading.Event()
         calls = []
 
-        def runner(notifier, settings, wait_for_tokens=None, stop=None):
+        def runner(notifier, settings, wait_for_tokens=None, stop=None, on_client=None):
             calls.append(wait_for_tokens)
             started.set()
             stop.wait()
@@ -47,7 +47,7 @@ class MonitorTest(unittest.TestCase):
         self.assertTrue(FakeListener.instances[0].stopped)
 
     def test_restart_replaces_previous(self):
-        def runner(notifier, settings, wait_for_tokens=None, stop=None):
+        def runner(notifier, settings, wait_for_tokens=None, stop=None, on_client=None):
             stop.wait()
 
         m = Monitor(runner=runner, listener_factory=FakeListener)
@@ -58,7 +58,7 @@ class MonitorTest(unittest.TestCase):
         m.stop()
 
     def test_no_listener_without_phone_accept(self):
-        def runner(notifier, settings, wait_for_tokens=None, stop=None):
+        def runner(notifier, settings, wait_for_tokens=None, stop=None, on_client=None):
             self.assertIsNone(wait_for_tokens)
 
         m = Monitor(runner=runner, listener_factory=FakeListener)

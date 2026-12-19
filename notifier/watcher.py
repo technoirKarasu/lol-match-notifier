@@ -102,6 +102,7 @@ def run(
     wait_for_tokens: Callable[[float], list[str]] | None = None,
     send: Callable[[Notifier, Event], None] = _send_in_background,
     stop: threading.Event | None = None,
+    on_client: Callable[[bool], None] | None = None,
 ) -> None:
     """メインループ。クライアントの再起動にも追従する。
 
@@ -109,6 +110,7 @@ def run(
     これを sleep の代わりに使うので、ボタンが押されるとすぐにループが回る。
     無ければスマホ承諾は無効。
     stop: セットされるとループを抜ける（設定画面の「停止」用）。待ち時間もすぐ切り上げる。
+    on_client: LoL クライアントとつながったら True、切れたら False で呼ばれる（設定画面の表示用）。
     """
     stop = stop or threading.Event()
     if sleep is time.sleep:
@@ -134,6 +136,8 @@ def run(
             if client is None:
                 client = connect()
                 log.info("LoLクライアントに接続しました")
+                if on_client:
+                    on_client(True)
                 waiting_logged = False
             phase = client.gameflow_phase()
 
@@ -164,6 +168,8 @@ def run(
             if client is not None or not waiting_logged:
                 log.info("クライアント待ち: %s", e)
                 waiting_logged = True
+                if on_client:
+                    on_client(False)
             client = None
             tracker.last = None
             tracker.token = None

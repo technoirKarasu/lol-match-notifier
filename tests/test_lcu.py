@@ -81,3 +81,28 @@ class LcuClientTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InstallDirTest(unittest.TestCase):
+    def test_reads_riot_product_settings(self):
+        import tempfile
+        from notifier.lcu import find_install_dir, lockfile_candidates, riot_install_dir
+
+        with tempfile.TemporaryDirectory() as d:
+            game = Path(d) / "Games" / "League of Legends"
+            game.mkdir(parents=True)
+            yaml = Path(d) / "settings.yaml"
+            yaml.write_text(f'auto_patching_enabled_by_player: true\nproduct_install_full_path: "{game.as_posix()}"\n', encoding="utf-8")
+            self.assertEqual(riot_install_dir(str(yaml)), game)
+            self.assertEqual(lockfile_candidates(None, str(yaml))[0], str(game / "lockfile"))
+            self.assertEqual(find_install_dir(None, str(yaml)), game)
+
+    def test_missing_settings(self):
+        from notifier.lcu import riot_install_dir
+
+        self.assertIsNone(riot_install_dir("/nonexistent/settings.yaml"))
+
+    def test_configured_path_wins(self):
+        from notifier.lcu import lockfile_candidates
+
+        self.assertEqual(lockfile_candidates("X:/lol/lockfile", "/nonexistent"), ["X:/lol/lockfile"])

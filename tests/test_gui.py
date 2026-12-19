@@ -62,7 +62,7 @@ class AppTest(unittest.TestCase):
         from notifier.config_store import is_valid_topic
 
         self.assertTrue(is_valid_topic(self.app.topic.get()))
-        self.assertIn("保存して開始", self.app.status.get())
+        self.assertIn("はじめに", self.app.status.get())
         self.app.start_if_saved()
         self.assertEqual(self.monitor.started, [])
 
@@ -100,6 +100,38 @@ class AppTest(unittest.TestCase):
             self.assertEqual(monitor2.started[0]["ntfy_topic"], "lol-aaaa-bbbb-cccc")
         finally:
             root2.destroy()
+
+    def test_toggle_button(self):
+        self.app.topic.set("lol-aaaa-bbbb-cccc")
+        self.assertEqual(self.app.main_button.cget("text"), "開始")
+        self.app.toggle()
+        self.assertEqual(self.app.main_button.cget("text"), "止める")
+        self.app.toggle()
+        self.assertEqual(self.app.main_button.cget("text"), "開始")
+
+    def test_spaces_in_pasted_topic_are_removed(self):
+        self.app.topic.set(" lol-aaaa-bbbb-cccc\n")
+        self.app.save_and_start()
+        self.assertEqual(self.monitor.started[0]["ntfy_topic"], "lol-aaaa-bbbb-cccc")
+
+    def test_advanced_opens_when_lol_not_found(self):
+        # テスト環境には LoL が無いので、詳細設定が最初から開き、案内が出る
+        self.assertTrue(self.app._adv_open)
+        self.assertIn("見つかりません", self.app.folder_status.get())
+        self.app.toggle_advanced()
+        self.assertFalse(self.app._adv_open)
+
+    def test_folder_found(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.app.lockfile.set(str(Path(d) / "lockfile"))
+            self.assertIn("見つかりました", self.app.folder_status.get())
+
+    def test_client_connected_status(self):
+        self.app.topic.set("lol-aaaa-bbbb-cccc")
+        self.app.save_and_start()
+        self.monitor.client_connected = True
+        self.app.update_status()
+        self.assertIn("つながっています", self.app.substatus.get())
 
     def test_copy_topic(self):
         self.app.topic.set("lol-copy-copy-copy")
