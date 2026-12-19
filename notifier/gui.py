@@ -1,6 +1,7 @@
 """設定画面つきの起動（exe / app.pyw）。
 
-ダブルクリックすると小さな窓が開く。上から順に「① 合言葉をスマホに入れる → ② 開始」で使える。
+ダブルクリックすると小さな窓が開き、開いている間はずっと監視する（閉じると止まる）。
+合言葉を書き換えると、その場で保存して監視をやり直す。開始・停止のボタンは無い。
 スマホからの承諾はいつもオン。ふだん触らない項目（LoL のフォルダ、合言葉の作り直し、ログ）は
 「詳細設定」にまとめてある。設定は config.toml に書き出すので、ファイルを手で開く必要はない。
 """
@@ -36,7 +37,6 @@ LOCK_NAME = "notifier.lock"
 GREEN = "#168c50"
 AMBER = "#c47800"
 GRAY = "#6e727a"
-BLUE = "#1e64c8"
 
 
 def _dpi_aware() -> None:
@@ -97,20 +97,21 @@ class App:
             "コピーして LINE の Keep メモなどでスマホに送ると楽です。人には見せないでください。",
             foreground=GRAY,
         ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        self.topic_error = tk.StringVar()
+        tk.Label(frame, textvariable=self.topic_error, fg="#c82828", anchor="w").grid(row=5, column=0, columnspan=2, sticky="w")
+        self.topic.trace_add("write", lambda *_: self.schedule_apply())
 
-        # ② 開始
-        ttk.Label(frame, text="② 開始する", font=("", 10, "bold")).grid(row=5, column=0, columnspan=2, sticky="w", pady=(16, 4))
-        buttons = ttk.Frame(frame)
-        buttons.grid(row=6, column=0, columnspan=2, sticky="w")
-        self.main_button = ttk.Button(buttons, command=self.toggle, width=16)
-        self.main_button.pack(side="left")
+        # ② 自動で始める
+        ttk.Label(frame, text="② PC を起動したときに自動で始める（おすすめ）", font=("", 10, "bold")).grid(
+            row=6, column=0, columnspan=2, sticky="w", pady=(16, 0)
+        )
 
         self.autostart = tk.BooleanVar(value=autostart.is_enabled())
-        auto = ttk.Checkbutton(frame, text="PC を起動したら自動で始める", variable=self.autostart, command=self.toggle_autostart)
-        auto.grid(row=7, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        auto = ttk.Checkbutton(frame, text="オンにする", variable=self.autostart, command=self.toggle_autostart)
+        auto.grid(row=7, column=0, columnspan=2, sticky="w", pady=(4, 0))
         if not autostart.supported():
             auto.state(["disabled"])
-        ttk.Label(frame, text="この窓を閉じると止まります。使わないときは最小化してください。", foreground=GRAY).grid(
+        ttk.Label(frame, text="この窓を開いている間は監視しています。閉じると止まるので、ふだんは最小化してください。", foreground=GRAY).grid(
             row=8, column=0, columnspan=2, sticky="w", pady=(4, 0)
         )
 
@@ -121,6 +122,7 @@ class App:
         adv.columnconfigure(0, weight=1)
         self.advanced = adv
         self._adv_open = False
+        self._apply_job = None
 
         ttk.Label(adv, text="LoL のフォルダ（ふつうは自動で見つかります）").grid(row=1, column=0, columnspan=3, sticky="w", pady=(10, 2))
         self.lockfile = tk.StringVar(value=str(self.cfg.get("lockfile_path", "")))
@@ -129,7 +131,7 @@ class App:
         ttk.Button(adv, text="自動に戻す", command=lambda: self.lockfile.set("")).grid(row=2, column=2, padx=(6, 0))
         self.folder_status = tk.StringVar()
         ttk.Label(adv, textvariable=self.folder_status, foreground=GRAY).grid(row=3, column=0, columnspan=3, sticky="w")
-        self.lockfile.trace_add("write", lambda *_: self.update_folder_status())
+        self.lockfile.trace_add("write", lambda *_: (self.update_folder_status(), self.schedule_apply()))
 
         ttk.Button(adv, text="合言葉を作り直す", command=self.new_topic).grid(row=4, column=0, sticky="w", pady=(10, 0))
 
@@ -154,39 +156,35 @@ class App:
         cfg["lockfile_path"] = self.lockfile.get().strip()
         return cfg
 
-    def validate(self, cfg: dict) -> bool:
-        if not is_valid_topic(cfg["ntfy_topic"]):
-            self._error("合言葉は英数字と - _ だけで、64文字までにしてください。")
-            return False
-        return True
+    def schedule_apply(self) -> None:
+        """入力が落ち着いたら（0.8秒後に）保存して監視をやり直す。打っている途中では動かさない。"""
+        if self._apply_job is not None:
+            self.root.after_cancel(self._apply_job)
+        self._apply_job = self.root.after(800, self.apply)
 
-    def toggle(self) -> None:
-        if self.monitor.running:
-            self.stop()
-        else:
-            self.save_and_start()
-
-    def save_and_start(self) -> None:
+    def apply(self) -> None:
+        """今の入力を保存して監視を（やり直して）始める。開いている間はずっと監視する。"""
+        self._apply_job = None
         cfg = self.form_config()
-        if not self.validate(cfg):
+        if not is_valid_topic(cfg["ntfy_topic"]):
+            self.topic_error.set("合言葉は英数字と - _ だけで、64文字までにしてください。直すまで前の合言葉で監視を続けます。")
+            self.update_status()
             return
-        self.topic.set(cfg["ntfy_topic"])
+        self.topic_error.set("")
+        if cfg == self.cfg and self.saved and self.monitor.running:
+            return  # 変わっていない
         try:
             save_config(self.config_path, cfg)
             self.cfg = cfg
             self.saved = True
             self.monitor.start(cfg)
         except (ConfigError, OSError, ValueError) as e:
-            self._error(f"開始できませんでした: {e}")
+            self._error(f"監視を始められませんでした: {e}")
         self.update_status()
 
-    def start_if_saved(self) -> None:
-        if self.saved:
-            self.save_and_start()
-
-    def stop(self) -> None:
-        self.monitor.stop()
-        self.update_status()
+    # 以前の名前（テストや自動起動から呼ばれる）
+    save_and_start = apply
+    start = apply
 
     def copy_topic(self) -> None:
         self.root.clipboard_clear()
@@ -243,10 +241,8 @@ class App:
                 text, sub, color = "● 監視中", "LoL とつながっています。マッチが見つかるとスマホに知らせます。", GREEN
             else:
                 text, sub, color = "● 監視中（LoL の起動を待っています）", "LoL を起動すると自動でつながります。", GREEN
-        elif not self.saved:
-            text, sub, color = "はじめに ① と ② を済ませてください", "合言葉をスマホのアプリに入れてから「開始」を押します。", BLUE
         else:
-            text, sub, color = "○ 止まっています", "マッチしても通知は来ません。", GRAY
+            text, sub, color = "○ 止まっています", "合言葉を直すと監視を始めます。", GRAY
         connected = self.monitor.running and getattr(self.monitor, "client_connected", False)
         if not connected and not self.folder_found():
             sub = "LoL のフォルダが見つかりません。詳細設定で選んでください。"
@@ -254,7 +250,6 @@ class App:
         self.status.set(text)
         self.substatus.set(sub)
         self.status_label.configure(fg=color)
-        self.main_button.configure(text="止める" if self.monitor.running else "開始")
 
     def drain_log(self) -> None:
         lines = []
@@ -332,7 +327,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.smoke:
         root.after(500, app.quit)
     else:
-        app.start_if_saved()
+        app.start()
         if args.minimized:
             root.iconify()
     root.mainloop()

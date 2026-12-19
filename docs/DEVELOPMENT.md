@@ -165,11 +165,11 @@ GitHub Actions が Windows で exe を作り、リリース「Windows アプリ�
 - `LoLMatchNotifier.exe` … Python なしで動く PC 側のアプリ。ダブルクリックすると設定画面が開く。
 - `LoLMatchNotifier-share.zip` … 友だちに渡す用。exe、スマホアプリ（APK）、使い方（`HOW-TO-USE.txt`）が入っている。
 
-設定画面は「① 合言葉をスマホに入れる → ② 開始」の2段だけです。いちばん上の1行が今の状態
+設定画面は「① 合言葉をスマホに入れる」と「② PC 起動時に自動で始める」だけです。窓を開いている間はずっと監視し、開始・停止のボタンはありません（合言葉を書き換えると0.8秒後に保存して監視をやり直す）。いちばん上の1行が今の状態
 （LoL とつながっているか、起動を待っているか、止まっているか）を出します。
 
 - ① 合言葉の表示とコピー。初回は自動で作るので、config.toml を書く必要はない
-- ② 開始／止める、「PC を起動したら自動で始める」
+- ② PC 起動時に自動で始める（オン・オフ）
 - 詳細設定（ふだんは閉じている）: LoL のフォルダ、合言葉の作り直し、ログ
 - スマホからの承諾はいつもオン（config.toml の phone_accept は true で保存する）。テスト通知はコマンドの `py -m notifier --test-notify` で送れる
 
@@ -230,3 +230,6 @@ LoL クライアントが無くても、ローカルの偽サーバーで接続�
 - WebSocket（`OnJsonApiEvent_lol-gameflow_v1_gameflow-phase`）に切り替えて即時化
 - ntfy の通知に「承諾しに戻る」以外の情報（キューの種類など）を足す
 - バンピック画面の情報（`/lol-champ-select/v1/session`）を読んで、相性の良いチャンピオンを表示する
+
+
+利用者向けの README を直したら、`python tools/make_howto.py` で友だち用 zip の HOW-TO-USE.txt も作り直してください。

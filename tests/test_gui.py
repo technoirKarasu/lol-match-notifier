@@ -58,14 +58,6 @@ class AppTest(unittest.TestCase):
         self.root.destroy()
         self.dir.cleanup()
 
-    def test_first_run_shows_new_topic(self):
-        from notifier.config_store import is_valid_topic
-
-        self.assertTrue(is_valid_topic(self.app.topic.get()))
-        self.assertIn("はじめに", self.app.status.get())
-        self.app.start_if_saved()
-        self.assertEqual(self.monitor.started, [])
-
     def test_save_and_start_writes_config(self):
         from notifier.config_store import load_config
 
@@ -78,15 +70,6 @@ class AppTest(unittest.TestCase):
         self.assertTrue(cfg["phone_accept"])
         self.assertEqual(len(self.monitor.started), 1)
         self.assertIn("監視中", self.app.status.get())
-        self.app.stop()
-        self.assertIn("止まっています", self.app.status.get())
-
-    def test_invalid_topic_is_rejected(self):
-        self.app.topic.set("合言葉")
-        self.app.save_and_start()
-        self.assertFalse(self.path.exists())
-        self.assertEqual(self.monitor.started, [])
-        self.assertTrue(self.errors)
 
     def test_saved_config_starts_on_launch(self):
         self.app.topic.set("lol-aaaa-bbbb-cccc")
@@ -96,18 +79,10 @@ class AppTest(unittest.TestCase):
             monitor2 = FakeMonitor()
             app2 = self.gui.App(root2, self.path, monitor=monitor2)
             self.assertEqual(app2.topic.get(), "lol-aaaa-bbbb-cccc")
-            app2.start_if_saved()
+            app2.start()
             self.assertEqual(monitor2.started[0]["ntfy_topic"], "lol-aaaa-bbbb-cccc")
         finally:
             root2.destroy()
-
-    def test_toggle_button(self):
-        self.app.topic.set("lol-aaaa-bbbb-cccc")
-        self.assertEqual(self.app.main_button.cget("text"), "開始")
-        self.app.toggle()
-        self.assertEqual(self.app.main_button.cget("text"), "止める")
-        self.app.toggle()
-        self.assertEqual(self.app.main_button.cget("text"), "開始")
 
     def test_spaces_in_pasted_topic_are_removed(self):
         self.app.topic.set(" lol-aaaa-bbbb-cccc\n")
@@ -159,6 +134,47 @@ class AppTest(unittest.TestCase):
         walk(self.root)
         self.assertFalse(any("テスト" in t for t in texts))
         self.assertFalse(any("スマホから承諾する" in t for t in texts))
+
+    def test_first_run_starts_watching_right_away(self):
+        from notifier.config_store import is_valid_topic, load_config
+
+        self.app.start()
+        self.assertEqual(len(self.monitor.started), 1)
+        self.assertTrue(is_valid_topic(load_config(self.path)["ntfy_topic"]))
+        self.assertIn("監視中", self.app.status.get())
+
+    def test_editing_topic_reapplies(self):
+        self.app.start()
+        self.app.topic.set("lol-mine-mine-mine")
+        self.assertIsNotNone(self.app._apply_job)  # 打ち終わるのを待ってから反映する
+        self.app.apply()
+        self.assertEqual(self.monitor.started[-1]["ntfy_topic"], "lol-mine-mine-mine")
+        self.app.apply()  # 変わっていなければやり直さない
+        self.assertEqual(len(self.monitor.started), 2)
+
+    def test_invalid_topic_keeps_previous(self):
+        self.app.topic.set("lol-good-good-good")
+        self.app.apply()
+        self.app.topic.set("合言葉")
+        self.app.apply()
+        self.assertEqual(len(self.monitor.started), 1)
+        self.assertIn("英数字", self.app.topic_error.get())
+        self.assertEqual(self.errors, [])
+
+    def test_no_start_stop_button(self):
+        texts = []
+
+        def walk(widget):
+            for child in widget.winfo_children():
+                try:
+                    texts.append(str(child.cget("text")))
+                except Exception:
+                    pass
+                walk(child)
+
+        walk(self.root)
+        self.assertNotIn("開始", texts)
+        self.assertNotIn("止める", texts)
 
     def test_copy_topic(self):
         self.app.topic.set("lol-copy-copy-copy")
