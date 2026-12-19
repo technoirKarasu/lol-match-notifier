@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     private lateinit var advanced: LinearLayout
     private lateinit var overlayRow: PermissionRow
     private val rows = mutableListOf<PermissionRow>()
+    private var lastStatus = ""
 
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
@@ -96,8 +97,12 @@ class MainActivity : Activity() {
             }
         }
 
+        private var shown: Boolean? = null
+
         fun refresh() {
             val ok = isGranted()
+            if (ok == shown) return
+            shown = ok
             mark.text = if (ok) "✓" else if (required) "!" else "–"
             mark.setTextColor(if (ok) GREEN else if (required) AMBER else MUTED)
             button.visibility = if (ok) View.GONE else View.VISIBLE
@@ -266,7 +271,8 @@ class MainActivity : Activity() {
         rows.filter { it.required && it.view.visibility == View.VISIBLE && !it.isGranted() }.map { it.title }
 
     private fun updateStatus() {
-        overlayRow.view.visibility = if (settings.fullScreenWhileInUse) View.VISIBLE else View.GONE
+        val overlayVisibility = if (settings.fullScreenWhileInUse) View.VISIBLE else View.GONE
+        if (overlayRow.view.visibility != overlayVisibility) overlayRow.view.visibility = overlayVisibility
         rows.forEach { it.refresh() }
         val missing = missingRequired()
         val (title, detail, color) = when {
@@ -281,6 +287,10 @@ class MainActivity : Activity() {
             else ->
                 Triple("待ち受け中", "PC でマッチが見つかると、承諾ボタンが出ます。", GREEN)
         }
+        // 毎秒呼ばれるので、変わったときだけ描き直す
+        val key = "$title|$detail|$color|${settings.running}"
+        if (key == lastStatus) return
+        lastStatus = key
         statusTitle.text = title
         statusTitle.setTextColor(color)
         statusDetail.text = detail

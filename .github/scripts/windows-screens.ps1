@@ -21,8 +21,11 @@ New-Item -ItemType Directory -Force $cfgDir | Out-Null
 function Shot($name) {
   Start-Sleep -Seconds 6
   $h = [IntPtr]::Zero
-  for ($i = 0; $i -lt 20 -and $h -eq [IntPtr]::Zero; $i++) { $h = [Win]::FindWindow($null, "LoL Match Notifier"); Start-Sleep -Milliseconds 500 }
-  if ($h -eq [IntPtr]::Zero) { throw "窓が見つかりません" }
+  for ($i = 0; $i -lt 60 -and $h -eq [IntPtr]::Zero; $i++) { $h = [Win]::FindWindow($null, "LoL Match Notifier"); Start-Sleep -Milliseconds 500 }
+  if ($h -eq [IntPtr]::Zero) {
+    Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle | Out-String | Write-Host
+    throw "窓が見つかりません"
+  }
   [Win]::SetForegroundWindow($h) | Out-Null
   Start-Sleep -Milliseconds 800
   $r = New-Object Win+RECT
@@ -36,7 +39,8 @@ function Shot($name) {
 }
 
 function Run($name) {
-  $p = Start-Process LoLMatchNotifier.exe -ArgumentList "--config", "`"$cfg`"" -PassThru
+  $exe = (Resolve-Path ".\LoLMatchNotifier.exe").Path
+  $p = Start-Process $exe -ArgumentList "--config", "`"$cfg`"" -PassThru
   Shot $name
   Get-Process LoLMatchNotifier -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep -Seconds 2

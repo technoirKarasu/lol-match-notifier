@@ -3,6 +3,9 @@ name: 画面のサンプル画像
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -48,3 +51,23 @@ jobs:
         with:
           name: screens-windows
           path: screens/
+
+  # 撮った画像をブランチ screens に置く（ブラウザや API から1枚ずつ見られるように）
+  publish:
+    needs: [android, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: ブランチ screens に置く
+        run: |
+          mkdir site && find out -name '*.png' -exec cp {} site/ \;
+          ls -la site
+          cd site
+          git init -q -b screens
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Sample screenshots"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screens

@@ -9,8 +9,14 @@ shot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/$1.png"; echo "撮�
 
 # 画面の中から、文字が一致する部品の真ん中を押す
 tap_text() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null
-  adb pull /sdcard/ui.xml ui.xml >/dev/null
+  rm -f ui.xml
+  for _ in 1 2 3 4 5; do
+    adb shell rm -f /sdcard/ui.xml
+    if adb shell uiautomator dump /sdcard/ui.xml 2>&1 | grep -q "dumped to"; then
+      adb pull /sdcard/ui.xml ui.xml >/dev/null && break
+    fi
+    sleep 1
+  done
   read -r x y < <(python3 - "$1" <<'PY'
 import re, sys
 import xml.etree.ElementTree as ET
@@ -49,7 +55,7 @@ adb shell dumpsys deviceidle whitelist +"$PKG" >/dev/null
 shot 03-ready 4
 
 # 4. 下まで見たところ（③ 試す・使っている最中の出し方）
-adb shell input swipe 540 1900 540 500 400
+adb shell input swipe 540 1800 540 900 600
 shot 04-scrolled 2
 
 # 5. 承諾画面（テスト表示）
