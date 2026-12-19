@@ -44,18 +44,12 @@ jobs:
           name: lol-match-notifier-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
-      # スマホのブラウザから取れるように、リリース「android-latest」に最新のAPKを置く
+      # 配る人に送る URL（releases/latest）のページに最新の APK を置く
       - name: リリースに置く
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk lol-match-notifier.apk
-          gh release view android-latest >/dev/null 2>&1 || \
-            gh release create android-latest --prerelease \
-              --title "Android アプリ（最新）" \
-              --notes "main に変更が入るたびに、lol-match-notifier.apk が自動で更新されます。"
-          gh release upload android-latest lol-match-notifier.apk --clobber
-          # 配る人に送る URL（releases/latest）のページにも置く
           gh release view latest >/dev/null 2>&1 || \
-            gh release create latest --latest --title "LoL Match Notifier（最新版）" --notes-file README.md || true
+            gh release create latest --latest --title "LoL Match Notifier（最新版）" --notes-file README.md
           gh release upload latest lol-match-notifier.apk --clobber

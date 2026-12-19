@@ -19,7 +19,7 @@ jobs:
       - name: 最新の APK を取る
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download android-latest -p lol-match-notifier.apk
+        run: gh release download latest -p lol-match-notifier.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -42,7 +42,7 @@ jobs:
       - name: 最新の exe を取る
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download pc-latest -p LoLMatchNotifier.exe
+        run: gh release download latest -p LoLMatchNotifier.exe
       - name: 画面を撮る
         shell: pwsh
         run: .github/scripts/windows-screens.ps1

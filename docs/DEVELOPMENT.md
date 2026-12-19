@@ -160,7 +160,7 @@ PC起動時に自動で立ち上げたい場合は、`Win + R` → `shell:startu
 
 ## 設定画面つきの exe 版と、友だちへの渡し方
 
-GitHub Actions が Windows で exe を作り、リリース「Windows アプリと配布用セット（最新）」（タグ `pc-latest`）に置きます。
+GitHub Actions が Windows で exe を作り、リリース「LoL Match Notifier（最新版）」（タグ `latest`、URL は `releases/latest`）に置きます。Android の APK も同じリリースに置きます。
 
 - `LoLMatchNotifier.exe` … Python なしで動く PC 側のアプリ。ダブルクリックすると設定画面が開く。
 - `LoLMatchNotifier-share.zip` … 友だちに渡す用。exe、スマホアプリ（APK）、使い方（`HOW-TO-USE.txt`）が入っている。
@@ -181,7 +181,7 @@ Python から動かす場合は、`app.pyw` をダブルクリックすると同
 
 友だちに渡すとき:
 
-1. リリース `pc-latest` から `LoLMatchNotifier-share.zip` をダウンロードして渡す（リポジトリは非公開なので、相手は GitHub からは取れない）。
+1. `https://github.com/technoirKarasu/lol-match-notifier/releases/latest` の URL を送る。zip を直接渡してもよい。
 2. 合言葉は各自の PC で自動で作られるので、一人ひとり別になる。同じ合言葉を使い回さない。
 3. 署名していない exe なので、初回は「Windows によって PC が保護されました」→「詳細情報」→「実行」が必要。
    ウイルス対策ソフトが誤って止めることもある。
