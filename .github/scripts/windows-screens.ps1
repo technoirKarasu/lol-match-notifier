@@ -21,7 +21,10 @@ New-Item -ItemType Directory -Force $cfgDir | Out-Null
 function Shot($name) {
   Start-Sleep -Seconds 6
   $h = [IntPtr]::Zero
-  for ($i = 0; $i -lt 60 -and $h -eq [IntPtr]::Zero; $i++) { $h = [Win]::FindWindow($null, "LoL Match Notifier"); Start-Sleep -Milliseconds 500 }
+  for ($i = 0; $i -lt 60 -and $h -eq [IntPtr]::Zero; $i++) {
+    $proc = Get-Process LoLMatchNotifier -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "LoL Match Notifier" } | Select-Object -First 1
+    if ($proc) { $h = $proc.MainWindowHandle } else { Start-Sleep -Milliseconds 500 }
+  }
   if ($h -eq [IntPtr]::Zero) {
     Get-Process | Where-Object MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle | Out-String | Write-Host
     throw "窓が見つかりません"
