@@ -339,7 +339,9 @@ def main(argv: list[str] | None = None) -> int:
 
     root = tk.Tk()
     log_queue: "queue.Queue" = queue.Queue()
-    handlers: list[logging.Handler] = [_TimeQueueHandler(log_queue)]
+    queue_handler = _TimeQueueHandler(log_queue)
+    queue_handler.setFormatter(logging.Formatter("%(message)s"))  # 窓のログ欄には本文だけ出す
+    handlers: list[logging.Handler] = [queue_handler]
     if not args.smoke:
         log_file = config_path.parent / LOG_NAME
         file_handler = RotatingFileHandler(log_file, maxBytes=1_000_000, backupCount=1, encoding="utf-8")
