@@ -16,7 +16,7 @@ LoL でマッチが見つかったとき、スマホに画面いっぱいの承�
 
 **ダウンロード:** [このページ](https://github.com/technoirKarasu/lol-match-notifier/releases/latest) のいちばん下にある「Assets」から入れます。
 
-| 入れる場所 | ファイル |
+| ファイル | 概要 |
 |---|---|
 | `LoLMatchNotifier.exe` | PC（Windows）で実行するファイル | 
 | `lol-match-notifier.apk` | スマホ（Android）にインストールするファイル |
