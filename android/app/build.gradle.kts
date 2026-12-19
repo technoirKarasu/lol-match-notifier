@@ -11,23 +11,29 @@ android {
         applicationId = "io.github.technoirkarasu.lolnotifier"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.5.0"
+        versionCode = 7
+        versionName = "0.6.0"
     }
 
-    // 自分用に入れるアプリなので、リポジトリに置いた固定の鍵で署名する。
-    // 毎回同じ鍵で署名されるので、新しい版を上書きで入れられる。
+    // 配るアプリは、公開していない鍵で署名する。鍵は GitHub の Secrets にだけ置き、
+    // GitHub Actions がビルドのときに ANDROID_KEYSTORE_PATH などの環境変数で渡す。
+    // 環境変数が無いとき（手元のビルド）は、Android 標準のデバッグ用の鍵で署名する。
+    val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
     signingConfigs {
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
         }
     }
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("debug")
+            if (keystorePath != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

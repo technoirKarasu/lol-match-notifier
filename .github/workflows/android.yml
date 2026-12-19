@@ -26,11 +26,35 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      # 署名の鍵は Secrets にだけある。無ければ、上書きで入らない APK を配らないよう止める
+      - name: 署名の鍵を用意する
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error title=署名の鍵がありません::Secrets に ANDROID_KEYSTORE_BASE64 を登録してください"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
       - name: テストとビルド
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -o pipefail
           gradle --no-daemon testDebugUnitTest assembleDebug 2>&1 | tee build.log
+
+      - name: 新しい鍵で署名されたか確かめる
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -E "Signer #1 certificate (DN|SHA-256)"
+          if "$apksigner" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -q "CN=Android Debug"; then
+            echo "::error::デバッグ用の鍵で署名されています"; exit 1
+          fi
 
       - name: 失敗したときの要点を表示
         if: failure()
