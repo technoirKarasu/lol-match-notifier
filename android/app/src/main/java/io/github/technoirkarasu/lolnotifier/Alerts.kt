@@ -13,7 +13,7 @@ import android.media.RingtoneManager
 /** 通知の表示。 */
 object Alerts {
     private const val CH_SERVICE = "service"
-    private const val CH_MATCH = "match_v1"
+    const val CH_MATCH = "match_v1"
     private const val CH_INFO = "info"
 
     const val ID_SERVICE = 1

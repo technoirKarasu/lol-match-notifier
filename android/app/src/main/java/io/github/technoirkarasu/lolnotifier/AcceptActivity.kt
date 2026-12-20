@@ -41,6 +41,7 @@ class AcceptActivity : Activity() {
 
     private fun apply(intent: Intent) {
         val token = intent.getStringExtra(EXTRA_TOKEN) ?: run { finish(); return }
+        if (!intent.getBooleanExtra(EXTRA_TEST, false)) ShowLog(this).markShown(token)
         panel.show(
             token,
             intent.getStringExtra(EXTRA_TITLE) ?: "マッチが見つかりました",

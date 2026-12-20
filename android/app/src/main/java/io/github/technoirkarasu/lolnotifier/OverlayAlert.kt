@@ -16,13 +16,13 @@ object OverlayAlert {
     val isShowing: Boolean
         get() = panel != null
 
-    /** 出せたら true。出せなければ呼び出し側で通知に切り替える。 */
-    fun show(context: Context, token: String, title: String, deadline: Long, test: Boolean = false): Boolean {
+    /** 出せたら null、出せなければ理由を返す。出せなければ呼び出し側で通知に切り替える。 */
+    fun show(context: Context, token: String, title: String, deadline: Long, test: Boolean = false): String? {
         val app = context.applicationContext
-        if (!Settings.canDrawOverlays(app)) return false
+        if (!Settings.canDrawOverlays(app)) return "「ほかのアプリの上に表示」が許可されていません"
         panel?.let {
             it.show(token, title, deadline, test, withSound = true)
-            return true
+            return null
         }
         val themed = ContextThemeWrapper(app, android.R.style.Theme_Material_NoActionBar)
         val created = AcceptPanel(themed) { hide(app) }
@@ -37,10 +37,10 @@ object OverlayAlert {
             app.getSystemService(WindowManager::class.java).addView(created.view, params)
             panel = created
             created.show(token, title, deadline, test, withSound = true)
-            true
+            null
         } catch (e: RuntimeException) {
             created.destroy()
-            false
+            "Android が重ねる窓を受け付けませんでした（${e.javaClass.simpleName}）"
         }
     }
 

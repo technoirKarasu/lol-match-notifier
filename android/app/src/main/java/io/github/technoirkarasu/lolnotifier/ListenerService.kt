@@ -36,6 +36,14 @@ class ListenerService : Service() {
         return power.isInteractive && !keyguard.isKeyguardLocked
     }
 
+    /** 全画面表示が出ないときに考えられる理由（頼んだ時点でわかるもの）。 */
+    private fun fullScreenHint(): String = when {
+        !Readiness.fullScreenReady(this) -> "ロック中の全画面表示が許可されていません"
+        Readiness.matchChannelLowered(this) -> "「マッチ成立」の通知の設定が下げられています"
+        Readiness.silencedNow(this) -> "サイレントやおやすみ時間のモードが働いていました"
+        else -> ""
+    }
+
     override fun onCreate() {
         super.onCreate()
         Alerts.createChannels(this)
@@ -104,18 +112,25 @@ class ListenerService : Service() {
                 val token = event.token ?: return
                 Http.prewarm(AppSettings(this).server)
                 val deadline = NtfyParser.deadlineMillis(event, now)
+                val log = ShowLog(this)
                 if (isInUse() && !AppSettings(this).fullScreenWhileInUse) {
                     // 使用中で「バナー」を選んでいる: 上から出る通知だけ
+                    log.record(ShowLog.Mode.BANNER_CHOSEN, token, shown = true)
                     Alerts.showMatch(this, event, deadline)
                 } else if (isInUse()) {
                     // 使用中: ほかのアプリの上に画面いっぱいの承諾画面を出す。出せなければ通知（上から出るバナー）
                     main.post {
-                        if (!OverlayAlert.show(this, token, event.title, deadline)) {
+                        val failure = OverlayAlert.show(this, token, event.title, deadline)
+                        if (failure == null) {
+                            log.record(ShowLog.Mode.OVERLAY, token, shown = true)
+                        } else {
+                            log.record(ShowLog.Mode.OVERLAY_FAILED, token, shown = false, detail = failure)
                             Alerts.showMatch(this, event, deadline)
                         }
                     }
                 } else {
-                    // ロック中・画面オフ: 通知の全画面表示で承諾画面を出す
+                    // ロック中・画面オフ: 通知の全画面表示で承諾画面を出す。開いたかは AcceptActivity が記録する
+                    log.record(ShowLog.Mode.FULL_SCREEN, token, shown = false, detail = fullScreenHint())
                     Alerts.showMatch(this, event, deadline)
                 }
                 Events.post(event)

@@ -43,6 +43,14 @@ class MainActivity : Activity() {
     private lateinit var topicInput: EditText
     private lateinit var topicError: TextView
     private lateinit var overlayRow: PermissionRow
+    private lateinit var lastShow: TextView
+    private lateinit var showLog: ShowLog
+    private var lastShowText = ""
+
+    /** 重ねる窓を実際に置けるかの結果（null=置けた）。毎秒は試さず、許可が変わったときと数秒おきに試す。 */
+    private var overlayProblem: String? = null
+    private var overlayAllowedSeen: Boolean? = null
+    private var ticks = 0
     private val rows = mutableListOf<PermissionRow>()
     private var lastStatus = ""
 
@@ -109,6 +117,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = AppSettings(this)
+        showLog = ShowLog(this)
         Alerts.createChannels(this)
 
         val column = LinearLayout(this).apply {
@@ -153,6 +162,14 @@ class MainActivity : Activity() {
         }
         column.addView(statusCard)
 
+        // 前回のマッチで承諾ボタンをどう出したか（うまく出ないときの手がかり）
+        lastShow = TextView(this).apply {
+            textSize = 13f
+            setPadding(dp(4), dp(8), dp(4), 0)
+            visibility = View.GONE
+        }
+        column.addView(lastShow)
+
         // ① 合言葉
         column.addView(heading("① PC と同じ合言葉を入れる"))
         column.addView(hint("PC のアプリ（LoLMatchNotifier）に出ている合言葉をそのまま入れます。" +
@@ -187,15 +204,22 @@ class MainActivity : Activity() {
         // ② 許可
         column.addView(heading("② 許可する"))
         column.addView(hint("「!」が付いている行のボタンを押して、開いた画面で許可してください。"))
-        rows += PermissionRow("通知", "マッチを知らせるため", true, "許可する", ::notificationsGranted) { requestNotifications() }
-        rows += PermissionRow("ロック中の全画面表示", "画面が消えていても承諾ボタンを出すため", true, "許可する", ::fullScreenGranted) {
+        rows += PermissionRow(
+            "通知", "マッチを知らせるため（「マッチ成立」の通知を画面に出す設定のまま）", true, "許可する",
+            { Readiness.notificationsReady(this) },
+        ) { openNotificationSetting() }
+        rows += PermissionRow("ロック中の全画面表示", "画面が消えていても承諾ボタンを出すため", true, "許可する", { Readiness.fullScreenReady(this) }) {
             openFullScreenSetting()
         }
         overlayRow = PermissionRow(
-            "ほかのアプリの上に表示", "スマホを使っている最中も承諾ボタンを出すため", true, "許可する",
-            { Settings.canDrawOverlays(this) },
+            "ほかのアプリの上に表示", "スマホを使っている最中も承諾ボタンを出すため（実際に重ねられるかも確かめます）", true, "許可する",
+            { overlayProblem == null },
         ) { openOverlaySetting() }
         rows += overlayRow
+        rows += PermissionRow(
+            "サイレントで止められていない", "おやすみ時間などのモード中は、承諾ボタンが出ないことがあります", false, "設定を開く",
+            { !Readiness.silencedNow(this) },
+        ) { openChannelSetting() }
         rows += PermissionRow("電池の最適化を外す（おすすめ）", "省電力中に通知が遅れないように", false, "外す", ::batteryExempt) {
             openBatterySetting()
         }
@@ -221,6 +245,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        checkOverlay(force = true)
         handler.post(refresh)
     }
 
@@ -235,6 +260,8 @@ class MainActivity : Activity() {
         rows.filter { it.required && it.view.visibility == View.VISIBLE && !it.isGranted() }.map { it.title }
 
     private fun updateStatus() {
+        checkOverlay()
+        updateLastShow()
         val overlayVisibility = if (settings.fullScreenWhileInUse) View.VISIBLE else View.GONE
         if (overlayRow.view.visibility != overlayVisibility) overlayRow.view.visibility = overlayVisibility
         rows.forEach { it.refresh() }
@@ -306,13 +333,31 @@ class MainActivity : Activity() {
         topicInput.setSelection(topic.length)
     }
 
+    // --- 確かめる ---
+
+    private fun checkOverlay(force: Boolean = false) {
+        val allowed = Settings.canDrawOverlays(this)
+        val due = force || allowed != overlayAllowedSeen || ticks % 5 == 0
+        ticks++
+        if (!due) return
+        overlayAllowedSeen = allowed
+        overlayProblem = Readiness.probeOverlay(this)
+    }
+
+    private fun updateLastShow() {
+        val record = showLog.last() ?: return
+        val (text, ok) = ShowLog.describe(record)
+        if (text == lastShowText) return
+        lastShowText = text
+        lastShow.text = text
+        lastShow.setTextColor(if (ok) MUTED else RED)
+        lastShow.visibility = View.VISIBLE
+    }
+
     // --- 許可 ---
 
     private fun notificationsGranted(): Boolean =
         getSystemService(NotificationManager::class.java).areNotificationsEnabled()
-
-    private fun fullScreenGranted(): Boolean =
-        Build.VERSION.SDK_INT < 34 || getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
 
     private fun batteryExempt(): Boolean =
         getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
@@ -334,6 +379,19 @@ class MainActivity : Activity() {
         val asked = prefs.getBoolean("asked_notifications", false)
         prefs.edit().putBoolean("asked_notifications", true).apply()
         return !asked || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    /** 通知がオフなら許可を求め、「マッチ成立」だけ下げられていればその設定画面を開く。 */
+    private fun openNotificationSetting() {
+        if (!notificationsGranted()) requestNotifications() else openChannelSetting()
+    }
+
+    private fun openChannelSetting() {
+        startActivity(
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, Alerts.CH_MATCH),
+        )
     }
 
     private fun openFullScreenSetting() {
